@@ -131,7 +131,7 @@ func (c *Compositor) notifyWindowStateChanged() {
 // mapWindowWithRules places a new window where its rules, its fullscreen
 // request or its parent put it. It reports whether the window takes the focus
 // when neither a rule nor an activation token decides: a dialog does only when
-// its parent has it.
+// its parent has it, and another window unless a fullscreen one has it.
 func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen bool) bool {
 	if c.model == nil || view == nil || view.toplevel == nil {
 		return true
@@ -197,6 +197,14 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 		}
 		if output == "" {
 			output = c.FocusedOutputName()
+		}
+		// A window does not take the focus from an active fullscreen one.
+		if active, ok := c.model.ActiveWindow(); ok && output == snapshot.FocusedOutput {
+			for _, window := range snapshot.Windows {
+				if window.ID == active && window.Fullscreen {
+					takesFocus = false
+				}
+			}
 		}
 		c.model.MapWindow(view.id, output)
 	}

@@ -29,7 +29,7 @@ func switchEventCommand(events config.SwitchEvents, event wlr.SwitchToggle) []st
 // output policy.
 func (s *Server) handleSwitchToggle(event wlr.SwitchToggle) {
 	if command := switchEventCommand(s.cfg.SwitchEvents, event); len(command) != 0 {
-		if err := s.spawn.spawn(command); err != nil {
+		if err := s.spawn.spawn(command, s.activationToken()); err != nil {
 			os.Stderr.WriteString("sysc-compositor: switch event spawn: " + err.Error() + "\n")
 		}
 	}
