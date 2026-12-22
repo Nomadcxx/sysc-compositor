@@ -1695,29 +1695,12 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 		view.listeners = append(view.listeners, listener)
 		c.keep(listener)
 	}
-	var initialCommit *Listener
-	initialCommit = AddListener(unsafe.Pointer(&toplevel.base.surface.events.commit), func(unsafe.Pointer) {
-		if !toplevel.base.initialized || !toplevel.base.initial_commit {
-			return
+	// A toplevel that unmapped starts over with another initial commit.
+	add(unsafe.Pointer(&toplevel.base.surface.events.commit), func(unsafe.Pointer) {
+		if toplevel.base.initialized && toplevel.base.initial_commit {
+			c.configureNewWindow(view)
 		}
-		c.drop(initialCommit)
-		// Niri sets the tiled state for the initial configure from the rules
-		// of the unmapped window.
-		view.appearance = config.ResolveWindowRules(c.windowRules,
-			cString(toplevel.app_id), cString(toplevel.title), config.UnmappedWindowState(c.atStartup))
-		if !bool(toplevel.requested.fullscreen) {
-			c.syncTiledState(view)
-		}
-		// kitty --start-as=fullscreen asks before its first commit.
-		if bool(toplevel.requested.fullscreen) {
-			c.applyFullscreen(view)
-			return
-		}
-		C.wlr_xdg_toplevel_set_size(toplevel, 0, 0)
-		c.applyMaximizeRequest(view)
 	})
-	view.listeners = append(view.listeners, initialCommit)
-	c.keep(initialCommit)
 	add(unsafe.Pointer(&toplevel.events.request_move), func(data unsafe.Pointer) {
 		c.handleToplevelMove(view, data)
 	})

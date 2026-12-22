@@ -267,7 +267,7 @@ global is ticked only with its handler and a test (Q7). `TestNiriGlobalsAdvertis
 | Behaviour | Status | Notes |
 |---|---|---|
 | Windows with a parent or a fixed height open floating | [x] | Niri's `compute_open_floating`; a dialog opens on its parent's workspace, centred over it, and takes the focus only when the parent has it (`TestOpensFloatingFollowsNiri`, `TestDialogOpensOverItsParentWithoutSwitchingWorkspace`, `TestDialogOpensFloatingOverItsParent`, `TestFixedHeightWindowOpensFloating`) |
-| Initial configure carries size and bounds | [ ] | it sends 0x0 and no bounds (`sysc-2473`) |
+| Initial configure carries size and bounds | [x] | `TestInitialConfigureCarriesTheTileSize`, `TestFloatingOpenSizeLeavesTheClientFree`; a toplevel that unmaps is configured again when it comes back |
 
 ## D-Bus
 

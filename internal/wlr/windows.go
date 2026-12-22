@@ -146,47 +146,15 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 	// The workspace's part joins when the model places the window.
 	c.resolveViewDecorations(view, nil)
 	snapshot := c.model.Snapshot()
-	// output is the one a rule or the client asked for, if any.
-	workspaceID, output := uint64(0), ""
-	if result.OpenOnWorkspace != nil {
-		workspaceID, _ = c.model.WorkspaceIDByName(*result.OpenOnWorkspace)
-	}
-	if workspaceID != 0 {
-		for _, workspace := range snapshot.Workspaces {
-			if workspace.ID == workspaceID {
-				output = workspace.Output
-			}
-		}
-	} else if result.OpenOnOutput != nil {
-		output = *result.OpenOnOutput
-	} else if requested := view.toplevel.requested.fullscreen_output; clientFullscreen && requested != nil {
-		if name := C.GoString(requested.name); c.hasWorkspaceOutput(name) {
-			output = name
-		}
-	}
+	workspaceID, output, parent := c.openTarget(view, snapshot, clientFullscreen)
 	takesFocus, mapped := true, false
-	parent := c.mappedParent(view)
 	if parent != nil {
 		parentActive := false
-		for _, window := range snapshot.Windows {
-			if window.ID != parent.id {
-				continue
-			}
-			if output != "" && output != window.Output {
-				parent = nil
-				break
-			}
-			for _, workspace := range snapshot.Workspaces {
-				if workspace.ID == window.WorkspaceID {
-					parentActive = workspace.ActiveWindowID != nil && *workspace.ActiveWindowID == window.ID
-					takesFocus = parentActive && workspace.IsFocused
-				}
-			}
-			break
+		if workspace, ok := workspaceOfWindow(snapshot, parent.id); ok {
+			parentActive = workspace.ActiveWindowID != nil && *workspace.ActiveWindowID == parent.id
+			takesFocus = parentActive && workspace.IsFocused
 		}
-		if parent != nil {
-			mapped = c.model.MapWindowNextTo(view.id, parent.id, c.opensFocused(view, parentActive))
-		}
+		mapped = c.model.MapWindowNextTo(view.id, parent.id, c.opensFocused(view, parentActive))
 	}
 	if !mapped && workspaceID != 0 {
 		mapped = c.model.MapWindowToWorkspace(view.id, workspaceID)
@@ -278,6 +246,44 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 		})
 	}
 	return takesFocus
+}
+
+// openTarget is where a new window opens: the workspace its rule names, else the
+// output a rule or its fullscreen request asks for, else none. A dialog follows
+// its mapped parent, unless that is on another output than the one asked for.
+func (c *Compositor) openTarget(view *toplevelView, snapshot wm.Snapshot, fullscreen bool) (workspaceID uint64, output string, parent *toplevelView) {
+	rules := view.appearance
+	if rules.OpenOnWorkspace != nil {
+		workspaceID, _ = c.model.WorkspaceIDByName(*rules.OpenOnWorkspace)
+	}
+	if workspaceID != 0 {
+		for _, workspace := range snapshot.Workspaces {
+			if workspace.ID == workspaceID {
+				output = workspace.Output
+			}
+		}
+	} else if rules.OpenOnOutput != nil {
+		output = *rules.OpenOnOutput
+	} else if requested := view.toplevel.requested.fullscreen_output; fullscreen && requested != nil {
+		if name := C.GoString(requested.name); c.hasWorkspaceOutput(name) {
+			output = name
+		}
+	}
+	if parent = c.mappedParent(view); parent != nil && output != "" {
+		if workspace, ok := workspaceOfWindow(snapshot, parent.id); ok && workspace.Output != output {
+			parent = nil
+		}
+	}
+	return workspaceID, output, parent
+}
+
+func workspaceOfWindow(snapshot wm.Snapshot, id uint64) (wm.WorkspaceSnapshot, bool) {
+	for _, workspace := range snapshot.Workspaces {
+		if slices.Contains(workspace.WindowIDs, id) {
+			return workspace, true
+		}
+	}
+	return wm.WorkspaceSnapshot{}, false
 }
 
 // mappedParent is the mapped window a dialog belongs to, or nil.

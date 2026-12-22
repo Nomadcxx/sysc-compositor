@@ -1,0 +1,87 @@
+package wlr
+
+import (
+	"os/exec"
+	"testing"
+
+	"github.com/Nomadcxx/sysc-compositor/internal/config"
+	"github.com/Nomadcxx/sysc-compositor/internal/layout"
+)
+
+// TestInitialConfigureCarriesTheTileSize: the first configure has the size the
+// layout gives the window once it maps, and bounds of the working area less the
+// gaps and the border. A fixed-height rule leaves the width to the client.
+// A toplevel that unmaps gets another when it comes back.
+func TestInitialConfigureCarriesTheTileSize(t *testing.T) {
+	border := config.FocusRing{Width: 4}
+	c := newNestedWith(t, Options{Layout: &LayoutOptions{Gaps: 16, ColumnWidthProportion: 0.5, Border: border}})
+	runTools(t, c, func(func(string, ...string) *exec.Cmd) {
+		client := startIdentified(t, c, "first.configure")
+		if client == nil {
+			return
+		}
+		defer client.Close()
+		check := func(step string) {
+			t.Helper()
+			width, height := client.FirstConfigure()
+			onCompositor(t, c, func() {
+				view := c.viewByAppID("first.configure")
+				window, ok := findWindowSnapshot(c.WorkspaceSnapshot().Windows, view.id)
+				if !ok {
+					t.Errorf("%s: the window is not mapped", step)
+					return
+				}
+				if width != window.Tile.Width-8 || height != window.Tile.Height-8 {
+					t.Errorf("%s: first configure %dx%d, want the tile %dx%d less the border",
+						step, width, height, window.Tile.Width, window.Tile.Height)
+				}
+				area := c.workspaceBounds(window.Output)
+				bounds := view.toplevel.scheduled.bounds
+				if int(bounds.width) != area.Width-40 || int(bounds.height) != area.Height-40 {
+					t.Errorf("%s: bounds %dx%d, want %dx%d", step, bounds.width, bounds.height, area.Width-40, area.Height-40)
+				}
+			})
+		}
+		check("map")
+		if err := client.Remap(); err != nil {
+			t.Error(err)
+			return
+		}
+		check("remap")
+		height := 150
+		onCompositor(t, c, func() {
+			c.windowRules = []config.WindowRule{{MinHeight: &height, MaxHeight: &height}}
+		})
+		if err := client.Remap(); err != nil {
+			t.Error(err)
+			return
+		}
+		if width, got := client.FirstConfigure(); width != 0 || got != height {
+			t.Errorf("fixed-height window configured %dx%d, want 0x%d", width, got, height)
+		}
+	})
+}
+
+// TestFloatingOpenSizeLeavesTheClientFree: a floating window chooses its size
+// unless a rule sets it or its limits allow only one.
+func TestFloatingOpenSizeLeavesTheClientFree(t *testing.T) {
+	area := layout.Bounds{Width: 1000, Height: 800}
+	half := config.WindowRuleResult{DefaultColumnWidth: &config.PresetSize{Value: 0.5}}
+	for _, tc := range []struct {
+		name                   string
+		rules                  config.WindowRuleResult
+		minW, maxW, minH, maxH int
+		width, height          int
+	}{
+		{name: "no limits"},
+		{name: "resizable", minW: 100, maxW: 300, minH: 100, maxH: 300},
+		{name: "fixed", minW: 300, maxW: 300, minH: 200, maxH: 200, width: 300, height: 200},
+		{name: "rule", rules: half, width: 500},
+		{name: "rule over the maximum", rules: half, maxW: 400, width: 400},
+	} {
+		width, height := floatingOpenSize(tc.rules, area, tc.minW, tc.maxW, tc.minH, tc.maxH)
+		if width != tc.width || height != tc.height {
+			t.Errorf("%s: %dx%d, want %dx%d", tc.name, width, height, tc.width, tc.height)
+		}
+	}
+}
