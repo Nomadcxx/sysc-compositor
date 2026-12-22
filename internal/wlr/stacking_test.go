@@ -3,6 +3,7 @@ package wlr
 import (
 	"runtime"
 	"testing"
+	"unsafe"
 
 	"github.com/Nomadcxx/sysc-compositor/internal/config"
 )
@@ -62,5 +63,45 @@ func TestFloatingDecorationsDrawWithTheirWindow(t *testing.T) {
 	if floating.tree.node.parent != tiled.tree.node.parent ||
 		sceneFXNodeBefore(floating.resizeSnapshot, floating.sceneNode()) {
 		t.Fatal("returning to tiling must restore the tiled window and animation layers")
+	}
+}
+
+// TestFloatingWindowsStackInModelOrder: each floating window draws over the
+// ones before it, with its decorations, and under a closing window's snapshot.
+func TestFloatingWindowsStackInModelOrder(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	c, destroy := newStackingTestCompositor()
+	if c == nil {
+		t.Fatal("creating the stacking trees")
+	}
+	defer destroy()
+
+	c.views = make(map[unsafe.Pointer]*toplevelView)
+	views := make(map[uint64]*toplevelView)
+	for id := uint64(1); id <= 3; id++ {
+		view := c.newStackingTestView()
+		view.id, view.floating = id, true
+		c.syncViewStacking(view)
+		views[id], c.views[unsafe.Pointer(view.tree)] = view, view
+	}
+	closing := c.newStackingTestView()
+	closing.floating = true
+	c.syncViewStacking(closing)
+
+	for _, order := range [][]uint64{{1, 2, 3}, {2, 3, 1}, {3, 1, 2}} {
+		c.stackFloatingViews(order)
+		for i, id := range order {
+			view := views[id]
+			if !sceneFXNodeBefore(view.resizeSnapshot, view.sceneNode()) {
+				t.Fatalf("order %v: window %d draws under its own snapshot", order, id)
+			}
+			if i > 0 && !sceneFXNodeBefore(views[order[i-1]].sceneNode(), view.resizeSnapshot) {
+				t.Fatalf("order %v: window %d does not draw over window %d", order, id, order[i-1])
+			}
+			if !sceneFXNodeBefore(view.sceneNode(), closing.sceneNode()) {
+				t.Fatalf("order %v: window %d draws over a node outside the order", order, id)
+			}
+		}
 	}
 }

@@ -712,6 +712,7 @@ static void sysc_scene_send_fallback_frame_done(void *scene) {
 import "C"
 
 import (
+	"slices"
 	"unsafe"
 )
 
@@ -790,6 +791,27 @@ func (c *Compositor) syncViewStacking(view *toplevelView) {
 	under(view.shadowNode, c.windowShadowTree)
 	if view.closeSnapshot != nil {
 		C.wlr_scene_node_reparent((*C.struct_wlr_scene_node)(view.closeSnapshot), c.windowAnimationLayer(view))
+	}
+}
+
+// stackFloatingViews draws the floating views in order, bottom first. Whatever
+// else is in their layer, such as a closing window's snapshot, stays above them.
+func (c *Compositor) stackFloatingViews(order []uint64) {
+	if slices.Equal(order, c.floatingOrder) {
+		return
+	}
+	c.floatingOrder = order
+	views := make(map[uint64]*toplevelView, len(order))
+	for _, view := range c.views {
+		if view != nil && view.tree != nil && view.floating {
+			views[view.id] = view
+		}
+	}
+	for _, id := range slices.Backward(order) {
+		if view := views[id]; view != nil {
+			C.wlr_scene_node_lower_to_bottom(&view.tree.node)
+			c.syncViewStacking(view)
+		}
 	}
 }
 

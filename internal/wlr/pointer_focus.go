@@ -143,7 +143,7 @@ func (c *Compositor) focusFollowsPointer(before pointerTarget) {
 	if now.view != nil && now.view != before.view && !c.overviewShown() {
 		scroll, ok := c.model.FocusFollowsMouseOn(now.view.id)
 		if limit := c.focusFollowsMouse.MaxScrollAmount; ok && (limit == nil || scroll <= *limit) {
-			c.focusView(now.view)
+			c.focusViewWithoutRaising(now.view)
 		}
 	}
 	if now.layer != nil && now.layer != before.layer {

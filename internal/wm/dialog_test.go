@@ -100,3 +100,33 @@ func TestTiledDialogOpensRightOfItsParent(t *testing.T) {
 		t.Errorf("focused window moved from x=%d to %d", before, got)
 	}
 }
+
+// TestReturningFocusKeepsTheFloatingStack: a window that moves to a workspace
+// without the focus stays over the one focused there, and the parent recorded
+// for a dialog goes with it.
+func TestReturningFocusKeepsTheFloatingStack(t *testing.T) {
+	m := dialogModel(t)
+	bounds := layout.Bounds{X: 10, Y: 10, Width: 100, Height: 80}
+	m.MapWindow(1, "one")
+	m.SetWindowFloating(1, true, bounds)
+	target := windowByID(t, m, 1).WorkspaceID
+	m.FocusWorkspaceDownOn("one")
+	m.MapWindow(2, "one")
+	m.SetWindowFloating(2, true, bounds)
+	if !m.SetWindowParent(2, 1) {
+		t.Fatal("SetWindowParent = false")
+	}
+	if !m.MoveWindowToWorkspace(2, target, false) {
+		t.Fatal("MoveWindowToWorkspace = false")
+	}
+	m.FocusWindow(1)
+	var stack []uint64
+	for _, window := range m.Snapshot().Windows {
+		if window.WorkspaceID == target {
+			stack = append(stack, window.ID)
+		}
+	}
+	if len(stack) != 2 || stack[0] != 1 || stack[1] != 2 {
+		t.Fatalf("floating windows, bottom first = %v, want the dialog 2 over 1", stack)
+	}
+}

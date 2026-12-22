@@ -237,33 +237,35 @@ type Compositor struct {
 	// syncobj is nil where the renderer or backend cannot take timelines.
 	syncobj *C.struct_wlr_linux_drm_syncobj_manager_v1
 
-	loop                   *C.struct_wl_event_loop
-	cursor                 *C.struct_wlr_cursor
-	xcursorManager         *C.struct_wlr_xcursor_manager
-	sceneOutputs           map[unsafe.Pointer]*C.struct_wlr_scene_output
-	mapped                 map[unsafe.Pointer]bool
-	sceneTrees             map[unsafe.Pointer]*C.struct_wlr_scene_tree
-	layerTrees             [layerCount]*C.struct_wlr_scene_tree
-	topUnderFullscreen     *C.struct_wlr_scene_tree // see syncTopLayerStacking
-	overviewConfig         config.Overview
-	animationConfig        config.Animations
-	blurConfig             config.Blur
-	screenshotPattern      *string
-	screenshotTaken        func(path *string)
-	shotUI                 *screenshotUI
-	pickColor              *colorPicker
-	pickWindow             *windowPicker
-	serviceClients         map[unsafe.Pointer]uintptr
-	hotkeyOverlay          hotkeyOverlay
-	exitDialog             exitDialog
-	lastShotSelection      image.Rectangle
-	lastShotPrecise        *shotSelection
-	animations             map[animationKey]*runningAnimation
-	animationTimer         *time.Timer
-	frameFallbackTimer     *time.Timer
-	keyboardMonitor        func(a11y.Key, time.Duration) a11y.Decision
-	a11y                   a11yState
-	activeWorkspaces       map[string]activeWorkspace
+	loop               *C.struct_wl_event_loop
+	cursor             *C.struct_wlr_cursor
+	xcursorManager     *C.struct_wlr_xcursor_manager
+	sceneOutputs       map[unsafe.Pointer]*C.struct_wlr_scene_output
+	mapped             map[unsafe.Pointer]bool
+	sceneTrees         map[unsafe.Pointer]*C.struct_wlr_scene_tree
+	layerTrees         [layerCount]*C.struct_wlr_scene_tree
+	topUnderFullscreen *C.struct_wlr_scene_tree // see syncTopLayerStacking
+	overviewConfig     config.Overview
+	animationConfig    config.Animations
+	blurConfig         config.Blur
+	screenshotPattern  *string
+	screenshotTaken    func(path *string)
+	shotUI             *screenshotUI
+	pickColor          *colorPicker
+	pickWindow         *windowPicker
+	serviceClients     map[unsafe.Pointer]uintptr
+	hotkeyOverlay      hotkeyOverlay
+	exitDialog         exitDialog
+	lastShotSelection  image.Rectangle
+	lastShotPrecise    *shotSelection
+	animations         map[animationKey]*runningAnimation
+	animationTimer     *time.Timer
+	frameFallbackTimer *time.Timer
+	keyboardMonitor    func(a11y.Key, time.Duration) a11y.Decision
+	a11y               a11yState
+	activeWorkspaces   map[string]activeWorkspace
+	// floatingOrder is the floating windows' stack in the scene, bottom first.
+	floatingOrder          []uint64
 	closingNodes           map[uint64]unsafe.Pointer
 	committedBuffers       map[unsafe.Pointer]unsafe.Pointer
 	preferNoCSD            bool
