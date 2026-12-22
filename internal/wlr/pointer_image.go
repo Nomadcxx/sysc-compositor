@@ -146,11 +146,11 @@ func outputPointToBuffer(p, imageSize image.Point, transform uint32) image.Point
 	case C.WL_OUTPUT_TRANSFORM_FLIPPED:
 		return image.Pt(w-1-x, y)
 	case C.WL_OUTPUT_TRANSFORM_FLIPPED_90:
-		return image.Pt(w-1-y, h-1-x)
+		return image.Pt(y, x)
 	case C.WL_OUTPUT_TRANSFORM_FLIPPED_180:
 		return image.Pt(x, h-1-y)
 	case C.WL_OUTPUT_TRANSFORM_FLIPPED_270:
-		return image.Pt(y, x)
+		return image.Pt(w-1-y, h-1-x)
 	}
 	return p
 }

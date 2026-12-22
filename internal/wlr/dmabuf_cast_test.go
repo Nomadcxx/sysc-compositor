@@ -1,6 +1,7 @@
 package wlr
 
 import (
+	"fmt"
 	"image"
 	"os/exec"
 	"testing"
@@ -155,7 +156,7 @@ func TestDMABufCastsMatchMemFd(t *testing.T) {
 		screenGPU, screenShared := pair(1, ipc.CastTarget{Output: &name})
 		defer screenGPU.Close()
 		defer screenShared.Close()
-		for _, transform := range []config.Transform{config.TransformNormal, config.Transform90, config.TransformFlipped90, config.Transform180} {
+		for _, transform := range []config.Transform{config.TransformNormal, config.Transform90, config.TransformFlipped90, config.TransformFlipped270} {
 			onCompositor(t, c, func() {
 				if err := c.Reconfigure(Options{Animations: config.Animations{Off: true}, Outputs: []config.OutputConfig{{Name: name, Transform: transform}}}); err != nil {
 					t.Error(err)
@@ -165,7 +166,7 @@ func TestDMABufCastsMatchMemFd(t *testing.T) {
 				pointer.moveTo(float64(box.Min.X+120), float64(box.Min.Y+120))
 				c.showDefaultImage()
 			})
-			frame := compare("output", 1, screenGPU, screenShared)
+			frame := compare(fmt.Sprintf("output transform %v", transform), 1, screenGPU, screenShared)
 			if got := [4]byte(frame.Pixels[:4]); got != [4]byte{255, 0, 0, 255} {
 				t.Errorf("transform %v: the top left corner is %v, want red", transform, got)
 			}
