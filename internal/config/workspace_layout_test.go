@@ -1,7 +1,7 @@
 package config
 
 import (
-	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -74,22 +74,13 @@ workspace "fixed" {
 	}
 }
 
-// TestWorkspaceLayoutWarnsForTheKeysTheCompositorCannotApply: Niri parses
-// empty-workspace-above-first inside a workspace's layout but reads it only
-// per output, so it does nothing there; sysc names it instead of ignoring it.
-func TestWorkspaceLayoutWarnsForTheKeysTheCompositorCannotApply(t *testing.T) {
-	cfg, err := Parse("workspaces.kdl", []byte(`
-workspace "wide" {
-    layout {
-        empty-workspace-above-first
-    }
-}
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(cfg.Warnings, []string{"workspace.layout.empty-workspace-above-first"}) {
-		t.Fatalf("warnings = %q, want the unapplied key to be named", cfg.Warnings)
+// TestWorkspaceLayoutRejectsOutputKeys: Niri takes these two keys in the
+// layout section and per output, and rejects them in a workspace's layout.
+func TestWorkspaceLayoutRejectsOutputKeys(t *testing.T) {
+	for _, key := range []string{"empty-workspace-above-first", "insert-hint { off; }"} {
+		if _, err := Parse("workspaces.kdl", []byte(`workspace "wide" { layout { `+key+`; }; }`)); err == nil || !strings.Contains(err.Error(), "not allowed inside workspace.layout") {
+			t.Errorf("%s in workspace.layout: %v, want it refused", key, err)
+		}
 	}
 }
 

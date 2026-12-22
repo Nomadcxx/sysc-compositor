@@ -126,6 +126,9 @@ func (c *Config) recentWindows(n *document.Node) error {
 }
 
 func (r *RecentWindows) highlight(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	for _, child := range n.Children {
 		var err error
 		switch nodeName(child) {
@@ -148,6 +151,9 @@ func (r *RecentWindows) highlight(n *document.Node) error {
 }
 
 func (r *RecentWindows) previews(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	for _, child := range n.Children {
 		var err error
 		switch nodeName(child) {

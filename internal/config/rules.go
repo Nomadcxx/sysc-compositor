@@ -488,9 +488,12 @@ func applyRuleValue[T any](target **T, value *T) {
 }
 
 func (c *Config) workspace(node *document.Node) error {
-	args, err := stringArgs(node, 1, 1)
+	args, err := leadingStrings(node, 1, 1)
 	if err != nil {
 		return err
+	}
+	for key := range node.Properties {
+		return fmt.Errorf("unexpected property `%s`", key)
 	}
 	name := args[0]
 	if name == "" {
@@ -528,6 +531,9 @@ func (c *Config) workspace(node *document.Node) error {
 // the layout of the output, so only the keys it sets override the output's.
 // prefix names the section in warnings.
 func (c *Config) workspaceLayout(node *document.Node, prefix string) (*WorkspaceLayout, error) {
+	if err := childrenOnly(node); err != nil {
+		return nil, err
+	}
 	layout := &WorkspaceLayout{}
 	for _, child := range node.Children {
 		switch nodeName(child) {
@@ -538,23 +544,15 @@ func (c *Config) workspaceLayout(node *document.Node, prefix string) (*Workspace
 			}
 			layout.Gaps = &value
 		case "default-column-width":
-			for _, width := range child.Children {
-				switch nodeName(width) {
-				case "proportion":
-					value, err := floatArg(width, 0, 100)
-					if err != nil {
-						return nil, fmt.Errorf("default-column-width: %w", err)
-					}
-					layout.ColumnWidthProportion = &value
-					layout.FixedColumnWidth = nil
-				case "fixed":
-					value, err := intArg(width, 1, 1<<16-1)
-					if err != nil {
-						return nil, fmt.Errorf("default-column-width: %w", err)
-					}
-					layout.FixedColumnWidth = &value
-					layout.ColumnWidthProportion = nil
-				}
+			proportion, fixed, err := c.defaultColumnWidth(child, prefix)
+			if err != nil {
+				return nil, err
+			}
+			layout.ColumnWidthProportion, layout.FixedColumnWidth = nil, nil
+			if proportion != 0 {
+				layout.ColumnWidthProportion = &proportion
+			} else if fixed != 0 {
+				layout.FixedColumnWidth = &fixed
 			}
 		case "preset-column-widths":
 			presets, err := presetSizeList(child)
@@ -620,14 +618,32 @@ func (c *Config) workspaceLayout(node *document.Node, prefix string) (*Workspace
 				return nil, fmt.Errorf("background-color: %w", err)
 			}
 			layout.BackgroundColor = &color
-		default:
+		case "empty-workspace-above-first", "insert-hint":
+			// Niri takes these for an output, not for a workspace.
+			if prefix != "output.layout." {
+				return nil, fmt.Errorf("node `%s` is not allowed inside workspace.layout", nodeName(child))
+			}
+			var err error
+			if nodeName(child) == "insert-hint" {
+				err = new(Config).insertHint(child)
+			} else {
+				_, err = flagArg(child)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", nodeName(child), err)
+			}
 			c.addWarning(prefix + nodeName(child))
+		default:
+			return nil, fmt.Errorf("unexpected node `%s`", nodeName(child))
 		}
 	}
 	return layout, nil
 }
 
 func (c *Config) windowRule(node *document.Node) error {
+	if err := childrenOnly(node); err != nil {
+		return err
+	}
 	rule := WindowRule{}
 	for _, child := range node.Children {
 		var err error
@@ -785,7 +801,7 @@ func (c *Config) windowRule(node *document.Node) error {
 				rule.Popups = rule.Popups.merge(part)
 			}
 		default:
-			c.addWarning("window-rule")
+			err = fmt.Errorf("unexpected node")
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", nodeName(child), err)
@@ -912,6 +928,9 @@ func parseFloatingPosition(node *document.Node) (FloatingPosition, error) {
 }
 
 func (c *Config) layerRule(node *document.Node) error {
+	if err := childrenOnly(node); err != nil {
+		return err
+	}
 	rule := LayerRule{}
 	for _, child := range node.Children {
 		switch nodeName(child) {
@@ -972,7 +991,7 @@ func (c *Config) layerRule(node *document.Node) error {
 			}
 			rule.Popups = rule.Popups.merge(part)
 		default:
-			c.addWarning("layer-rule")
+			return fmt.Errorf("unexpected node `%s`", nodeName(child))
 		}
 	}
 	c.LayerRules = append(c.LayerRules, rule)
@@ -1099,6 +1118,9 @@ func parsePresetSize(node *document.Node) (PresetSize, error) {
 }
 
 func proportionArg(node *document.Node) (float64, error) {
+	if err := argumentsOnly(node); err != nil {
+		return 0, err
+	}
 	if len(node.Arguments) != 1 {
 		return 0, fmt.Errorf("`%s` takes one decimal number", nodeName(node))
 	}
