@@ -268,7 +268,7 @@ func resolveTarget(target string, windows []Window) (Window, string) {
 	if !ok || value == "" {
 		return Window{}, CodeBadRequest
 	}
-	match := func(w Window) bool { return false }
+	var match func(Window) bool
 	switch kind {
 	case "id", "pid":
 		n, err := strconv.ParseUint(value, 10, 64)

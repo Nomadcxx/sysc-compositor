@@ -730,7 +730,7 @@ func (w *Workspace) InsertHintBounds(position InsertPosition) Bounds {
 		return Bounds{}
 	}
 	x := w.bounds.X + w.columnStart(column) - w.viewOffset
-	y := w.bounds.Y
+	var y int
 	if state.display == ColumnDisplayTabbed {
 		active := min(state.active, len(state.tiles)-1)
 		placement := w.placementAt(column, active)
