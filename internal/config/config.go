@@ -140,10 +140,13 @@ type Layout struct {
 	Gaps                  int
 	ColumnWidthProportion float64
 	FixedColumnWidth      int
-	PresetColumnWidths    []PresetSize
-	PresetWindowHeights   []PresetSize
-	DefaultColumnDisplay  ColumnDisplay
-	CenterFocusedColumn   CenterFocusedColumn
+	// WindowsChooseWidth is an empty default-column-width block: a new
+	// window opens at its own width.
+	WindowsChooseWidth   bool
+	PresetColumnWidths   []PresetSize
+	PresetWindowHeights  []PresetSize
+	DefaultColumnDisplay ColumnDisplay
+	CenterFocusedColumn  CenterFocusedColumn
 	// AlwaysCenterSingleColumn centers a lone column whatever
 	// CenterFocusedColumn says.
 	AlwaysCenterSingleColumn bool
@@ -611,6 +614,28 @@ type InsertHint struct {
 	Off      bool
 	Color    Color
 	Gradient *Gradient
+}
+
+// InsertHintPart is what one insert-hint block sets; a nil field sets nothing.
+type InsertHintPart struct {
+	Off      *bool
+	Color    *Color
+	Gradient *Gradient
+}
+
+// Merged returns the hint with part over it. A colour replaces the gradient
+// too, unless part has one of its own, as Niri's merge_color_gradient.
+func (h InsertHint) Merged(part InsertHintPart) InsertHint {
+	if part.Off != nil {
+		h.Off = *part.Off
+	}
+	if part.Color != nil {
+		h.Color, h.Gradient = *part.Color, nil
+	}
+	if part.Gradient != nil {
+		h.Gradient = part.Gradient
+	}
+	return h
 }
 
 type Cursor struct {
@@ -1184,10 +1209,11 @@ func (c *Config) layout(n *document.Node) error {
 			}
 			c.Layout.Gaps = value
 		case "default-column-width":
-			proportion, fixed, err := c.defaultColumnWidth(child, "layout.")
+			proportion, fixed, windowsChoose, err := defaultColumnWidth(child)
 			if err != nil {
 				return err
 			}
+			c.Layout.WindowsChooseWidth = windowsChoose
 			if proportion != 0 || fixed != 0 {
 				c.Layout.ColumnWidthProportion, c.Layout.FixedColumnWidth = proportion, fixed
 			}
@@ -1232,9 +1258,11 @@ func (c *Config) layout(n *document.Node) error {
 			}
 			c.Layout.Struts = struts
 		case "insert-hint":
-			if err := c.insertHint(child); err != nil {
+			part, err := insertHintPart(child)
+			if err != nil {
 				return fmt.Errorf("insert-hint: %w", err)
 			}
+			c.Layout.InsertHint = c.Layout.InsertHint.Merged(part)
 		case "focus-ring", "border":
 			rule, err := c.borderRule(child, "layout."+nodeName(child))
 			if err != nil {
@@ -1271,15 +1299,13 @@ func (c *Config) layout(n *document.Node) error {
 }
 
 // defaultColumnWidth reads a layout's default-column-width as a proportion or
-// a fixed width. In Niri an empty block lets each window choose its width;
-// that is not applied yet, so it warns and returns zeros.
-func (c *Config) defaultColumnWidth(n *document.Node, prefix string) (proportion float64, fixed int, err error) {
+// a fixed width, or as an empty block, which lets each window choose its width.
+func defaultColumnWidth(n *document.Node) (proportion float64, fixed int, windowsChoose bool, err error) {
 	if err = childrenOnly(n); err == nil && len(n.Children) > 1 {
 		err = fmt.Errorf("takes one fixed or proportion child")
 	}
 	if err == nil && len(n.Children) == 0 {
-		c.addWarning(prefix + "default-column-width {}")
-		return 0, 0, nil
+		return 0, 0, true, nil
 	}
 	if err == nil {
 		switch width := n.Children[0]; nodeName(width) {
@@ -1292,9 +1318,9 @@ func (c *Config) defaultColumnWidth(n *document.Node, prefix string) (proportion
 		}
 	}
 	if err != nil {
-		return 0, 0, fmt.Errorf("default-column-width: %w", err)
+		return 0, 0, false, fmt.Errorf("default-column-width: %w", err)
 	}
-	return proportion, fixed, nil
+	return proportion, fixed, false, nil
 }
 
 // strutsBlock parses one `struts { left 10; ... }` block. Each edge takes
@@ -1846,39 +1872,45 @@ func parseHotCorners(n *document.Node) (HotCorners, error) {
 	return corners, nil
 }
 
-func (c *Config) insertHint(n *document.Node) error {
+func insertHintPart(n *document.Node) (InsertHintPart, error) {
+	var part InsertHintPart
 	if err := childrenOnly(n); err != nil {
-		return err
+		return part, err
 	}
 	for _, child := range n.Children {
 		switch nodeName(child) {
 		case "off":
 			if err := noValue(child); err != nil {
-				return err
+				return part, err
 			}
-			c.Layout.InsertHint.Off = true
+			// Niri's off gives way to an on in the same block.
+			if part.Off == nil {
+				off := true
+				part.Off = &off
+			}
 		case "on":
 			if err := noValue(child); err != nil {
-				return err
+				return part, err
 			}
-			c.Layout.InsertHint.Off = false
+			off := false
+			part.Off = &off
 		case "color":
 			value, err := colorArg(child)
 			if err != nil {
-				return fmt.Errorf("color: %w", err)
+				return part, fmt.Errorf("color: %w", err)
 			}
-			c.Layout.InsertHint.Color = value
+			part.Color = &value
 		case "gradient":
 			gradient, err := parseGradient(child)
 			if err != nil {
-				return fmt.Errorf("insert-hint gradient: %w", err)
+				return part, fmt.Errorf("insert-hint gradient: %w", err)
 			}
-			c.Layout.InsertHint.Gradient = gradient
+			part.Gradient = gradient
 		default:
-			return fmt.Errorf("unexpected node `%s`", nodeName(child))
+			return part, fmt.Errorf("unexpected node `%s`", nodeName(child))
 		}
 	}
-	return nil
+	return part, nil
 }
 
 func noValue(n *document.Node) error {

@@ -500,10 +500,12 @@ type LayoutOptions struct {
 	Gaps                  int
 	ColumnWidthProportion float64
 	FixedColumnWidth      int
-	PresetColumnWidths    []layout.PresetSize
-	PresetWindowHeights   []layout.PresetSize
-	DefaultColumnDisplay  layout.ColumnDisplay
-	CenterFocusedColumn   layout.CenterFocusedColumn
+	// WindowsChooseWidth opens each new window at its own width.
+	WindowsChooseWidth   bool
+	PresetColumnWidths   []layout.PresetSize
+	PresetWindowHeights  []layout.PresetSize
+	DefaultColumnDisplay layout.ColumnDisplay
+	CenterFocusedColumn  layout.CenterFocusedColumn
 	// AlwaysCenterSingleColumn centers a lone column whatever
 	// CenterFocusedColumn says.
 	AlwaysCenterSingleColumn bool
@@ -584,6 +586,7 @@ func NewWith(opts Options) (*Compositor, error) {
 	c.model.SetCenterFocusedColumn(opts.Layout.CenterFocusedColumn)
 	c.model.SetAlwaysCenterSingleColumn(opts.Layout.AlwaysCenterSingleColumn)
 	c.model.SetEmptyWorkspaceAboveFirst(opts.Layout.EmptyWorkspaceAboveFirst)
+	c.model.SetWindowsChooseWidth(opts.Layout.WindowsChooseWidth)
 	c.model.SetStruts(opts.Layout.Struts)
 	c.model.SetTabSpace(opts.Layout.TabSpace)
 	c.cursorTheme, c.cursorSize = opts.CursorTheme, opts.CursorSize
@@ -887,6 +890,7 @@ func (c *Compositor) Reconfigure(opts Options) error {
 	c.model.SetCenterFocusedColumn(opts.Layout.CenterFocusedColumn)
 	c.model.SetAlwaysCenterSingleColumn(opts.Layout.AlwaysCenterSingleColumn)
 	c.model.SetEmptyWorkspaceAboveFirst(opts.Layout.EmptyWorkspaceAboveFirst)
+	c.model.SetWindowsChooseWidth(opts.Layout.WindowsChooseWidth)
 	c.model.SetStruts(opts.Layout.Struts)
 	c.model.SetTabSpace(opts.Layout.TabSpace)
 	c.overviewConfig = opts.Overview

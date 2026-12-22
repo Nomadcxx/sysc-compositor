@@ -154,7 +154,7 @@ func (m *Model) workspaceForDrop(out *outputState, index int) *workspaceState {
 	if index >= last {
 		return out.workspaces[last]
 	}
-	if index == 0 && m.emptyWorkspaceAboveFirst {
+	if index == 0 && m.keepsEmptyAboveFirst(out) {
 		return out.workspaces[0]
 	}
 	workspace := m.newWorkspace(out)

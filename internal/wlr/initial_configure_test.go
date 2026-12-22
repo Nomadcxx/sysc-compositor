@@ -68,6 +68,36 @@ func TestInitialConfigureCarriesTheTileSize(t *testing.T) {
 	})
 }
 
+// TestEmptyDefaultColumnWidthOpensAtTheWindowsOwn: with an empty
+// default-column-width in the layout a tiled client is asked for no width, and
+// its tile is as wide as it chose to be, with room for the border.
+func TestEmptyDefaultColumnWidthOpensAtTheWindowsOwn(t *testing.T) {
+	border := config.FocusRing{Width: 4}
+	c := newNestedWith(t, Options{Layout: &LayoutOptions{
+		Gaps: 16, ColumnWidthProportion: 0.5, WindowsChooseWidth: true, Border: border,
+	}})
+	runTools(t, c, func(func(string, ...string) *exec.Cmd) {
+		client := startIdentified(t, c, "own.width")
+		if client == nil {
+			return
+		}
+		defer client.Close()
+		width, _ := client.FirstConfigure()
+		onCompositor(t, c, func() {
+			view := c.viewByAppID("own.width")
+			if view == nil {
+				t.Error("the client has no view")
+				return
+			}
+			window, _ := findWindowSnapshot(c.WorkspaceSnapshot().Windows, view.id)
+			if own := view.geometry().w; width != 0 || window.Tile.Width != own+8 {
+				t.Errorf("configured %d wide, tile %d for a window of %d, want 0 and the window with its border",
+					width, window.Tile.Width, own)
+			}
+		})
+	})
+}
+
 // TestFloatingOpenSizeLeavesTheClientFree: a floating window chooses its size
 // unless a rule sets it or its limits allow only one.
 func TestFloatingOpenSizeLeavesTheClientFree(t *testing.T) {

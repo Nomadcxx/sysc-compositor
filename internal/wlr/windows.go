@@ -190,6 +190,10 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 	if result.OpenFullscreen != nil && *result.OpenFullscreen != clientFullscreen {
 		c.SetFullscreen(view.id, *result.OpenFullscreen)
 	}
+	if workspace, ok := workspaceOfWindow(c.model.Snapshot(), view.id); ok {
+		result.DefaultColumnWidth = c.openingColumnWidth(result, workspace.ID, openedFloating)
+		c.resolveViewDecorations(view, workspace.Name)
+	}
 	if result.DefaultColumnWidth != nil || result.DefaultWindowHeight != nil {
 		for _, window := range c.model.Snapshot().Windows {
 			if window.ID != view.id {
@@ -202,6 +206,10 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 			if result.DefaultColumnWidth != nil {
 				if result.DefaultColumnWidth.WindowChooses {
 					width = geometry.w
+					if !openedFloating {
+						// The tile holds the border too.
+						width += 2 * view.borderWidth()
+					}
 				} else {
 					width = result.DefaultColumnWidth.Resolve(bounds.Width)
 				}

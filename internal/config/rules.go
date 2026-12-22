@@ -22,6 +22,8 @@ type WorkspaceLayout struct {
 	Gaps                  *int
 	ColumnWidthProportion *float64
 	FixedColumnWidth      *int
+	// WindowsChooseWidth is an empty default-column-width block.
+	WindowsChooseWidth bool
 	// A nil preset list keeps the output's list, an empty one resets to
 	// Niri's default presets.
 	PresetColumnWidths   []PresetSize
@@ -36,6 +38,10 @@ type WorkspaceLayout struct {
 	Struts *Struts
 	// A nil colour keeps the output's background-color.
 	BackgroundColor *Color
+	// EmptyWorkspaceAboveFirst and InsertHint are an output's only; the parser
+	// refuses them for a workspace.
+	EmptyWorkspaceAboveFirst *bool
+	InsertHint               InsertHintPart
 	// Decorations merge over the layout's, field by field.
 	Decorations
 }
@@ -582,11 +588,12 @@ func (c *Config) workspaceLayout(node *document.Node, prefix string) (*Workspace
 			}
 			layout.Gaps = &value
 		case "default-column-width":
-			proportion, fixed, err := c.defaultColumnWidth(child, prefix)
+			proportion, fixed, windowsChoose, err := defaultColumnWidth(child)
 			if err != nil {
 				return nil, err
 			}
 			layout.ColumnWidthProportion, layout.FixedColumnWidth = nil, nil
+			layout.WindowsChooseWidth = windowsChoose
 			if proportion != 0 {
 				layout.ColumnWidthProportion = &proportion
 			} else if fixed != 0 {
@@ -661,16 +668,17 @@ func (c *Config) workspaceLayout(node *document.Node, prefix string) (*Workspace
 			if prefix != "output.layout." {
 				return nil, fmt.Errorf("node `%s` is not allowed inside workspace.layout", nodeName(child))
 			}
+			var on bool
 			var err error
 			if nodeName(child) == "insert-hint" {
-				err = new(Config).insertHint(child)
+				layout.InsertHint, err = insertHintPart(child)
 			} else {
-				_, err = flagArg(child)
+				on, err = flagArg(child)
+				layout.EmptyWorkspaceAboveFirst = &on
 			}
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", nodeName(child), err)
 			}
-			c.addWarning(prefix + nodeName(child))
 		default:
 			return nil, fmt.Errorf("unexpected node `%s`", nodeName(child))
 		}

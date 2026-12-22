@@ -788,6 +788,22 @@ func (c *Compositor) overviewSelect(selected func() bool) bool {
 	return true
 }
 
+// insertHintFor is the insert hint of the output a drag would drop on: the
+// layout's with the output's own part over it.
+func (c *Compositor) insertHintFor(target wm.WindowDragTarget) config.InsertHint {
+	output := target.Output
+	for _, workspace := range c.model.Snapshot().Workspaces {
+		if target.WorkspaceID != 0 && workspace.ID == target.WorkspaceID {
+			output = workspace.Output
+		}
+	}
+	hint := c.layoutOptions.InsertHint
+	if section := c.outputConfigByName(output); section != nil && section.Layout != nil {
+		hint = hint.Merged(section.Layout.InsertHint)
+	}
+	return hint
+}
+
 func (c *Compositor) syncInsertHint() {
 	if c.insertHintTree == nil {
 		return
@@ -800,7 +816,7 @@ func (c *Compositor) syncInsertHint() {
 		sceneFXNodeDestroy(c.insertHintImage)
 		c.insertHintImage = nil
 	}
-	if c.model == nil || c.layoutOptions.InsertHint.Off {
+	if c.model == nil {
 		C.wlr_scene_node_set_enabled(&c.insertHintTree.node, false)
 		return
 	}
@@ -809,12 +825,13 @@ func (c *Compositor) syncInsertHint() {
 		C.wlr_scene_node_set_enabled(&c.insertHintTree.node, false)
 		return
 	}
+	hint := c.insertHintFor(*drag.Target)
 	bounds := drag.Target.Hint
-	if bounds.Width <= 0 || bounds.Height <= 0 {
+	if hint.Off || bounds.Width <= 0 || bounds.Height <= 0 {
 		C.wlr_scene_node_set_enabled(&c.insertHintTree.node, false)
 		return
 	}
-	if gradient := c.layoutOptions.InsertHint.Gradient; gradient != nil {
+	if gradient := hint.Gradient; gradient != nil {
 		box := image.Rect(bounds.X, bounds.Y, bounds.X+bounds.Width, bounds.Y+bounds.Height)
 		area := box
 		for _, workspace := range c.model.Snapshot().Workspaces {
@@ -842,7 +859,7 @@ func (c *Compositor) syncInsertHint() {
 		C.wlr_scene_node_set_enabled(&c.insertHintTree.node, C.bool(c.insertHintImage != nil))
 		return
 	}
-	color := c.layoutOptions.InsertHint.Color
+	color := hint.Color
 	rgba := [4]C.float{
 		C.float(color.R * color.A), C.float(color.G * color.A),
 		C.float(color.B * color.A), C.float(color.A),

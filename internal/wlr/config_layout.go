@@ -11,6 +11,7 @@ func LayoutFromConfig(cfg *config.Config) *LayoutOptions {
 	return &LayoutOptions{
 		Gaps: cfg.Layout.Gaps, ColumnWidthProportion: cfg.Layout.ColumnWidthProportion,
 		FixedColumnWidth:         cfg.Layout.FixedColumnWidth,
+		WindowsChooseWidth:       cfg.Layout.WindowsChooseWidth,
 		PresetColumnWidths:       presetSizes(cfg.Layout.PresetColumnWidths),
 		PresetWindowHeights:      presetSizes(cfg.Layout.PresetWindowHeights),
 		DefaultColumnDisplay:     configColumnDisplay(cfg.Layout.DefaultColumnDisplay),
@@ -37,12 +38,14 @@ func WorkspaceLayoutFromConfig(layout *config.WorkspaceLayout, tabIndicator conf
 		TabSpace: workspaceTabSpace(layout.TabIndicator, tabIndicator),
 		Gaps:     layout.Gaps, ColumnWidthProportion: layout.ColumnWidthProportion,
 		FixedColumnWidth:         layout.FixedColumnWidth,
+		WindowsChooseWidth:       layout.WindowsChooseWidth,
 		PresetColumnWidths:       presetSizes(layout.PresetColumnWidths),
 		PresetWindowHeights:      presetSizes(layout.PresetWindowHeights),
 		DefaultColumnDisplay:     columnDisplayPtr(layout.DefaultColumnDisplay),
 		CenterFocusedColumn:      centerFocusedColumnPtr(layout.CenterFocusedColumn),
 		AlwaysCenterSingleColumn: layout.AlwaysCenterSingleColumn,
 		Struts:                   strutsPtr(layout.Struts),
+		EmptyWorkspaceAboveFirst: layout.EmptyWorkspaceAboveFirst,
 	}
 }
 
