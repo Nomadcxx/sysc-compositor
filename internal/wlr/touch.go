@@ -386,6 +386,9 @@ func (c *Compositor) endTouchesForOverview() {
 // setTouchConfig applies input.touch. Turning touch off ends every finger.
 func (c *Compositor) setTouchConfig(cfg config.Touch) {
 	c.touchConfig = cfg
+	for _, t := range c.touchDevices {
+		c.applyTouchSettings(t.device)
+	}
 	if cfg.Off {
 		c.endTouchPoints(nowMsec())
 	}

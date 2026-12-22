@@ -890,8 +890,8 @@ func (c *Compositor) Reconfigure(opts Options) error {
 	c.model.SetStruts(opts.Layout.Struts)
 	c.model.SetTabSpace(opts.Layout.TabSpace)
 	c.overviewConfig = opts.Overview
-	c.setTabletConfig(opts.Tablet)
 	c.setPointerConfig(opts.Pointers)
+	c.setTabletConfig(opts.Tablet)
 	c.setTouchConfig(opts.Touch)
 	c.animationConfig = opts.Animations
 	c.configureAnimationShaders()

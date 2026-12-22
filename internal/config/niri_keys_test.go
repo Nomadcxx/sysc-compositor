@@ -19,9 +19,6 @@ func TestNiriKeysLoadAndUnappliedOnesWarn(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"input.tablet.calibration-matrix",
-		"input.tablet.left-handed",
-		"input.touch.calibration-matrix",
 		"layer-rule.background-effect.noise",
 		"layer-rule.background-effect.saturation",
 		"layer-rule.popups.background-effect.noise",

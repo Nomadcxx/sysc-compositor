@@ -349,11 +349,13 @@ func (c *Compositor) handleNewInput(data unsafe.Pointer) {
 		if !c.addTouch(device) {
 			return
 		}
+		c.applyTouchSettings(device)
 	case C.WLR_INPUT_DEVICE_TABLET:
 		c.loadCursorTheme()
 		if !c.addTablet(device) {
 			return
 		}
+		c.applyTabletSettings(device)
 	case C.WLR_INPUT_DEVICE_TABLET_PAD:
 		if !c.addTabletPad(device) {
 			return
