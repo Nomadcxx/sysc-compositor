@@ -65,12 +65,14 @@ struct sysc_test_ws_client {
  bool pending, overflow;
 };
 
-// Slots with a NULL proxy are free.
+// Slots with a NULL proxy are free. The value is read before the loop, whose
+// index would otherwise hide a caller's variable of the same name.
 #define SYSC_TEST_WS_FIND(list, value) ({ \
- int found = -1; \
- for (int i = 0; i < SYSC_TEST_WS_MAX; i++) \
-  if ((void *)(list)[i].proxy == (void *)(value)) { found = i; break; } \
- found; })
+ void *find_value = (void *)(value); \
+ int find_index = -1; \
+ for (int slot = 0; slot < SYSC_TEST_WS_MAX; slot++) \
+  if ((void *)(list)[slot].proxy == find_value) { find_index = slot; break; } \
+ find_index; })
 
 static void sysc_test_ws_output_geometry(void *data, struct wl_output *output, int32_t x, int32_t y,
  int32_t width, int32_t height, int32_t subpixel, const char *make, const char *model, int32_t transform) {}
@@ -254,8 +256,9 @@ static bool sysc_test_ws_assign(struct sysc_test_ws_client *client, const char *
  }
  return false;
 }
-static void sysc_test_ws_commit(struct sysc_test_ws_client *client) {
+static int sysc_test_ws_commit(struct sysc_test_ws_client *client) {
  wl_proxy_marshal_flags(client->manager, 0, NULL, 1, 0);
+ return wl_display_roundtrip(client->display);
 }
 */
 import "C"
@@ -342,6 +345,12 @@ func (c *WorkspaceClient) Assign(name, output string) error {
 	return nil
 }
 
-func (c *WorkspaceClient) Commit() { C.sysc_test_ws_commit(c.native) }
+// Commit sends the requests and returns once the compositor has applied them.
+func (c *WorkspaceClient) Commit() error {
+	if C.sysc_test_ws_commit(c.native) < 0 {
+		return errors.New("ext-workspace connection failed")
+	}
+	return nil
+}
 
 func (c *WorkspaceClient) Close() { C.sysc_test_ws_close(c.native) }

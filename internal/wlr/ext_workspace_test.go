@@ -97,7 +97,9 @@ func TestExtWorkspaceFollowsTheModel(t *testing.T) {
 		if _, focused := where("mail"); focused {
 			t.Error("activate applied before the commit")
 		}
-		client.Commit()
+		if err := client.Commit(); err != nil {
+			t.Error(err)
+		}
 		check("activated", client)
 		if _, focused := where("mail"); !focused {
 			t.Error("activate did not focus the workspace")
@@ -110,7 +112,9 @@ func TestExtWorkspaceFollowsTheModel(t *testing.T) {
 		if err := client.Assign("web", second); err != nil {
 			t.Error(err)
 		}
-		client.Commit()
+		if err := client.Commit(); err != nil {
+			t.Error(err)
+		}
 		check("moved and activated", client)
 		if output, focused := where("web"); output != second || !focused {
 			t.Errorf("web is on %q (focused %v), want it focused on %q", output, focused, second)
