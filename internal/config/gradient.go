@@ -15,6 +15,23 @@ type Gradient struct {
 	RelativeTo, Interpolation string
 }
 
+// unappliedGradient checks the keys of a gradient the compositor does not draw
+// yet and says so.
+func (c *Config) unappliedGradient(node *document.Node, prefix string) error {
+	if len(node.Arguments) != 0 || len(node.Children) != 0 {
+		return fmt.Errorf("%s takes properties only", nodeName(node))
+	}
+	for key := range node.Properties {
+		switch key {
+		case "from", "to", "angle", "relative-to", "in":
+		default:
+			return fmt.Errorf("%s: unexpected property `%s`", nodeName(node), key)
+		}
+	}
+	c.addWarning(prefix + "." + nodeName(node))
+	return nil
+}
+
 func parseGradient(node *document.Node) (*Gradient, error) {
 	if len(node.Arguments) != 0 || len(node.Children) != 0 {
 		return nil, fmt.Errorf("gradient takes properties only")

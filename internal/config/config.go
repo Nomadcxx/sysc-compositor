@@ -381,7 +381,9 @@ func (c *Config) tabIndicatorPart(node *document.Node, prefix string, colorsOnly
 				part.UrgentColor = &value
 			}
 		case "active-gradient", "inactive-gradient", "urgent-gradient":
-			c.addWarning(prefix + "." + name)
+			if err := c.unappliedGradient(child, prefix); err != nil {
+				return part, err
+			}
 		default:
 			return part, fmt.Errorf("unexpected node `%s`", name)
 		}
@@ -709,8 +711,8 @@ func decode(name string, nodes []*document.Node) (*Config, error) {
 			err = c.windowRule(n)
 		case "layer-rule":
 			err = c.layerRule(n)
-		default:
-			c.addWarning(node)
+		case "clipboard":
+			err = c.clipboard(n)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %s: %w", name, node, err)
@@ -736,7 +738,7 @@ func expandIncludes(name string, nodes []*document.Node, stack map[string]bool, 
 			expanded = append(expanded, node)
 			continue
 		}
-		paths, err := stringArgs(node, 1, 1)
+		paths, err := leadingStrings(node, 1, 1)
 		if err != nil {
 			return nil, fmt.Errorf("%s: include: %w", name, err)
 		}
@@ -820,8 +822,11 @@ func resolveIncludePath(base, path string) (string, error) {
 }
 
 func (c *Config) environment(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	for _, v := range n.Children {
-		if len(v.Arguments) != 1 || len(v.Children) != 0 {
+		if len(v.Arguments) != 1 || len(v.Properties) != 0 || len(v.Children) != 0 {
 			return fmt.Errorf("`%s` takes one value or null", nodeName(v))
 		}
 		switch val := v.Arguments[0].Value.(type) {
@@ -855,6 +860,11 @@ func (c *Config) input(n *document.Node) error {
 				return fmt.Errorf("%s: %w", name, err)
 			}
 			c.Input.WorkspaceAutoBackAndForth = value
+			continue
+		case "disable-power-key-handling", "focus-follows-mouse", "warp-mouse-to-focus":
+			if err := c.unappliedInput(child); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
 			continue
 		case "touchpad", "mouse", "trackpoint", "trackball":
 			if seenPointers[name] {
@@ -906,9 +916,12 @@ func (c *Config) input(n *document.Node) error {
 			continue
 		}
 		if nodeName(child) != "keyboard" {
-			continue
+			return fmt.Errorf("unexpected node `%s`", name)
 		}
 		kb := child
+		if err := childrenOnly(kb); err != nil {
+			return err
+		}
 		for _, k := range kb.Children {
 			var err error
 			switch nodeName(k) {
@@ -918,6 +931,21 @@ func (c *Config) input(n *document.Node) error {
 				c.Keyboard.RepeatDelay, err = intArg(k, 0, 1<<16-1)
 			case "repeat-rate":
 				c.Keyboard.RepeatRate, err = intArg(k, 0, 255)
+			case "track-layout":
+				var value []string
+				if value, err = stringArgs(k, 1, 1); err == nil && value[0] != "global" && value[0] != "window" {
+					err = fmt.Errorf("track-layout must be global or window")
+				}
+				if err == nil && value[0] != "global" {
+					c.addWarning("input.keyboard.track-layout")
+				}
+			case "numlock":
+				var on bool
+				if on, err = flagArg(k); on {
+					c.addWarning("input.keyboard.numlock")
+				}
+			default:
+				err = fmt.Errorf("unexpected node `%s`", nodeName(k))
 			}
 			if err != nil {
 				return fmt.Errorf("keyboard: %w", err)
@@ -927,10 +955,68 @@ func (c *Config) input(n *document.Node) error {
 	return nil
 }
 
+// unappliedInput checks an input setting the compositor does not apply yet
+// and says so. A flag set to false asks for nothing.
+func (c *Config) unappliedInput(n *document.Node) error {
+	name := nodeName(n)
+	if name == "disable-power-key-handling" {
+		on, err := flagArg(n)
+		if on {
+			c.addWarning("input." + name)
+		}
+		return err
+	}
+	if len(n.Arguments) != 0 || len(n.Children) != 0 {
+		return fmt.Errorf("takes properties only")
+	}
+	for key, property := range n.Properties {
+		value, _ := property.Value.(string)
+		switch {
+		case name == "focus-follows-mouse" && key == "max-scroll-amount":
+			percent, ok := strings.CutSuffix(value, "%")
+			if _, err := strconv.ParseFloat(percent, 64); !ok || err != nil {
+				return fmt.Errorf("max-scroll-amount must be a percentage such as \"10%%\"")
+			}
+		case name == "warp-mouse-to-focus" && key == "mode":
+			if value != "center-xy" && value != "center-xy-always" {
+				return fmt.Errorf("mode must be center-xy or center-xy-always")
+			}
+		default:
+			return fmt.Errorf("unexpected property `%s`", key)
+		}
+	}
+	c.addWarning("input." + name)
+	return nil
+}
+
+// clipboard checks the clipboard section. disable-primary has nothing to turn
+// off until the compositor offers the primary selection.
+func (c *Config) clipboard(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
+	for _, child := range n.Children {
+		if nodeName(child) != "disable-primary" {
+			return fmt.Errorf("unexpected node `%s`", nodeName(child))
+		}
+		on, err := flagArg(child)
+		if err != nil {
+			return fmt.Errorf("disable-primary: %w", err)
+		}
+		if on {
+			c.addWarning("clipboard.disable-primary")
+		}
+	}
+	return nil
+}
+
 // tablet decodes input.tablet. left-handed and calibration-matrix are
 // libinput device settings, which no device class applies yet; Niri ignores
 // a matrix that is not six numbers.
 func (c *Config) tablet(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	for _, child := range n.Children {
 		var err error
 		switch name := nodeName(child); name {
@@ -952,6 +1038,9 @@ func (c *Config) tablet(n *document.Node) error {
 				c.Input.Tablet.MapToOutput = value[0]
 			}
 		case "calibration-matrix":
+			if err = argumentsOnly(child); err != nil {
+				break
+			}
 			for _, arg := range child.Arguments {
 				switch arg.Value.(type) {
 				case int64, float64:
@@ -975,6 +1064,9 @@ func (c *Config) tablet(n *document.Node) error {
 // touch decodes input.touch. calibration-matrix is a libinput device
 // setting, which no device class applies yet.
 func (c *Config) touch(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	for _, child := range n.Children {
 		var err error
 		switch name := nodeName(child); name {
@@ -988,6 +1080,9 @@ func (c *Config) touch(n *document.Node) error {
 				c.Input.Touch.MapToOutput = value[0]
 			}
 		case "calibration-matrix":
+			if err = argumentsOnly(child); err != nil {
+				break
+			}
 			for _, arg := range child.Arguments {
 				switch arg.Value.(type) {
 				case int64, float64:
@@ -1009,6 +1104,9 @@ func (c *Config) touch(n *document.Node) error {
 }
 
 func (c *Config) layout(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	for _, child := range n.Children {
 		switch nodeName(child) {
 		case "gaps":
@@ -1018,23 +1116,12 @@ func (c *Config) layout(n *document.Node) error {
 			}
 			c.Layout.Gaps = value
 		case "default-column-width":
-			for _, width := range child.Children {
-				switch nodeName(width) {
-				case "proportion":
-					value, err := floatArg(width, 0, 100)
-					if err != nil {
-						return fmt.Errorf("default-column-width: %w", err)
-					}
-					c.Layout.ColumnWidthProportion = value
-					c.Layout.FixedColumnWidth = 0
-				case "fixed":
-					value, err := intArg(width, 1, 1<<16-1)
-					if err != nil {
-						return fmt.Errorf("default-column-width: %w", err)
-					}
-					c.Layout.FixedColumnWidth = value
-					c.Layout.ColumnWidthProportion = 0
-				}
+			proportion, fixed, err := c.defaultColumnWidth(child, "layout.")
+			if err != nil {
+				return err
+			}
+			if proportion != 0 || fixed != 0 {
+				c.Layout.ColumnWidthProportion, c.Layout.FixedColumnWidth = proportion, fixed
 			}
 		case "preset-column-widths":
 			presets, err := presetSizeList(child)
@@ -1109,10 +1196,37 @@ func (c *Config) layout(n *document.Node) error {
 			}
 			c.Layout.BackgroundColor = color
 		default:
-			c.addWarning("layout." + nodeName(child))
+			return fmt.Errorf("unexpected node `%s`", nodeName(child))
 		}
 	}
 	return nil
+}
+
+// defaultColumnWidth reads a layout's default-column-width as a proportion or
+// a fixed width. In Niri an empty block lets each window choose its width;
+// that is not applied yet, so it warns and returns zeros.
+func (c *Config) defaultColumnWidth(n *document.Node, prefix string) (proportion float64, fixed int, err error) {
+	if err = childrenOnly(n); err == nil && len(n.Children) > 1 {
+		err = fmt.Errorf("takes one fixed or proportion child")
+	}
+	if err == nil && len(n.Children) == 0 {
+		c.addWarning(prefix + "default-column-width {}")
+		return 0, 0, nil
+	}
+	if err == nil {
+		switch width := n.Children[0]; nodeName(width) {
+		case "proportion":
+			proportion, err = floatArg(width, 0, 100)
+		case "fixed":
+			fixed, err = intArg(width, 1, 1<<16-1)
+		default:
+			err = fmt.Errorf("unexpected node `%s`", nodeName(width))
+		}
+	}
+	if err != nil {
+		return 0, 0, fmt.Errorf("default-column-width: %w", err)
+	}
+	return proportion, fixed, nil
 }
 
 // strutsBlock parses one `struts { left 10; ... }` block. Each edge takes
@@ -1120,8 +1234,8 @@ func (c *Config) layout(n *document.Node) error {
 // the output edge. An unknown edge is an error, matching Niri.
 func strutsBlock(n *document.Node) (Struts, error) {
 	var struts Struts
-	if len(n.Arguments) > 0 {
-		return Struts{}, fmt.Errorf("`struts` takes only the left, right, top and bottom children")
+	if err := childrenOnly(n); err != nil {
+		return Struts{}, err
 	}
 	for _, edge := range n.Children {
 		value, err := intArg(edge, -65535, 65535)
@@ -1454,7 +1568,9 @@ func (c *Config) borderRule(node *document.Node, prefix string) (BorderRule, err
 				rule.UrgentColor = &value
 			}
 		case "active-gradient", "inactive-gradient", "urgent-gradient":
-			c.addWarning(prefix + "." + nodeName(child))
+			if err := c.unappliedGradient(child, prefix); err != nil {
+				return rule, err
+			}
 		default:
 			return rule, fmt.Errorf("unexpected node `%s`", nodeName(child))
 		}
@@ -1544,6 +1660,9 @@ func boundedNumber(node *document.Node, minValue, maxValue float64) (float64, er
 }
 
 func (c *Config) overview(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	for _, child := range n.Children {
 		switch nodeName(child) {
 		case "zoom":
@@ -1577,6 +1696,9 @@ func (c *Config) overview(n *document.Node) error {
 }
 
 func (c *Config) gestures(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	for _, child := range n.Children {
 		switch nodeName(child) {
 		case "hot-corners":
@@ -1630,6 +1752,9 @@ func parseDNDEdgeScroll(n *document.Node, triggerName string, trigger *float64, 
 }
 
 func parseHotCorners(n *document.Node) (HotCorners, error) {
+	if err := childrenOnly(n); err != nil {
+		return HotCorners{}, err
+	}
 	var corners HotCorners
 	for _, child := range n.Children {
 		if err := noValue(child); err != nil {
@@ -1654,6 +1779,9 @@ func parseHotCorners(n *document.Node) (HotCorners, error) {
 }
 
 func (c *Config) insertHint(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	for _, child := range n.Children {
 		switch nodeName(child) {
 		case "off":
@@ -1798,6 +1926,9 @@ func parseHexColor(value string) (Color, error) {
 }
 
 func (c *Config) blur(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	for _, child := range n.Children {
 		var err error
 		switch name := nodeName(child); name {
@@ -1851,6 +1982,9 @@ func blurNumber(n *document.Node, max float64) (float64, error) {
 }
 
 func (c *Config) cursor(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	for _, child := range n.Children {
 		switch nodeName(child) {
 		case "xcursor-theme":
@@ -1865,12 +1999,30 @@ func (c *Config) cursor(n *document.Node) error {
 				return err
 			}
 			c.Cursor.Size = value
+		case "hide-when-typing":
+			on, err := flagArg(child)
+			if err != nil {
+				return fmt.Errorf("hide-when-typing: %w", err)
+			}
+			if on {
+				c.addWarning("cursor.hide-when-typing")
+			}
+		case "hide-after-inactive-ms":
+			if _, err := intArg(child, 0, math.MaxUint32); err != nil {
+				return err
+			}
+			c.addWarning("cursor.hide-after-inactive-ms")
+		default:
+			return fmt.Errorf("unexpected node `%s`", nodeName(child))
 		}
 	}
 	return nil
 }
 
 func (c *Config) binds(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	var niriBinds []string
 	var parsed []Binding
 	var overlay []OverlayBind
@@ -1884,6 +2036,16 @@ func (c *Config) binds(n *document.Node) error {
 			return fmt.Errorf("duplicate bind %q", nodeName(node))
 		}
 		overrides[chord] = struct{}{}
+		if len(node.Arguments) != 0 {
+			return fmt.Errorf("bind %q takes no arguments", nodeName(node))
+		}
+		for key := range node.Properties {
+			switch key {
+			case "repeat", "cooldown-ms", "allow-when-locked", "allow-inhibiting", "hotkey-overlay-title":
+			default:
+				return fmt.Errorf("bind %q: unexpected property `%s`", nodeName(node), key)
+			}
+		}
 		if len(node.Children) == 0 {
 			return fmt.Errorf("bind %q: expected at least one action", nodeName(node))
 		}
@@ -1923,9 +2085,19 @@ func (c *Config) binds(n *document.Node) error {
 		}
 		for _, actionNode := range node.Children {
 			name := nodeName(actionNode)
-			if !bind.IsSupportedAction(name) {
+			if len(actionNode.Children) != 0 {
+				return fmt.Errorf("bind %q action %s: takes no child nodes", nodeName(node), name)
+			}
+			if name == "suspend" {
+				// The one action Niri binds that is not applied yet.
+				if err := noValue(actionNode); err != nil {
+					return fmt.Errorf("bind %q action %s: %w", nodeName(node), name, err)
+				}
 				c.addUnappliedAction(name)
 				continue
+			}
+			if !bind.IsSupportedAction(name) {
+				return fmt.Errorf("bind %q: unexpected action `%s`", nodeName(node), name)
 			}
 			args, err := actionArgs(actionNode)
 			if err != nil {
@@ -1938,9 +2110,10 @@ func (c *Config) binds(n *document.Node) error {
 			if err != nil {
 				return fmt.Errorf("bind %q action %s: %w", nodeName(node), name, err)
 			}
-			if name == bind.ActionMoveColumnToWorkspace || name == bind.ActionMoveWindowToWorkspace ||
-				name == bind.ActionMoveColumnToWorkspaceDown || name == bind.ActionMoveColumnToWorkspaceUp ||
-				name == bind.ActionMoveWindowToWorkspaceDown || name == bind.ActionMoveWindowToWorkspaceUp {
+			switch name {
+			case bind.ActionMoveColumnToWorkspace, bind.ActionMoveWindowToWorkspace,
+				bind.ActionMoveColumnToWorkspaceDown, bind.ActionMoveColumnToWorkspaceUp,
+				bind.ActionMoveWindowToWorkspaceDown, bind.ActionMoveWindowToWorkspaceUp:
 				for key, property := range actionNode.Properties {
 					if key != "focus" {
 						return fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)
@@ -1951,8 +2124,7 @@ func (c *Config) binds(n *document.Node) error {
 					}
 					action.Focus = focus
 				}
-			}
-			if name == bind.ActionScreenshotScreen || name == bind.ActionScreenshotWindow || name == bind.ActionScreenshot {
+			case bind.ActionScreenshotScreen, bind.ActionScreenshotWindow, bind.ActionScreenshot:
 				action.WriteToDisk, action.ShowPointer = true, name != bind.ActionScreenshotWindow
 				for key, property := range actionNode.Properties {
 					value, ok := property.Value.(bool)
@@ -1971,8 +2143,7 @@ func (c *Config) binds(n *document.Node) error {
 						return fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)
 					}
 				}
-			}
-			if name == bind.ActionDoScreenTransition {
+			case bind.ActionDoScreenTransition:
 				for key, property := range actionNode.Properties {
 					value, ok := property.Value.(int64)
 					if key != "delay-ms" || !ok || value < 0 || value > 65535 {
@@ -1981,14 +2152,17 @@ func (c *Config) binds(n *document.Node) error {
 					delay := uint16(value)
 					action.DelayMS = &delay
 				}
-			}
-			if name == bind.ActionQuit {
+			case bind.ActionQuit:
 				for key, property := range actionNode.Properties {
 					value, ok := property.Value.(bool)
 					if key != "skip-confirmation" || !ok {
 						return fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)
 					}
 					action.SkipConfirmation = value
+				}
+			default:
+				if err := argumentsOnly(actionNode); err != nil {
+					return fmt.Errorf("bind %q action %s: %w", nodeName(node), name, err)
 				}
 			}
 			binding.Actions = append(binding.Actions, action)
@@ -2139,6 +2313,9 @@ func actionArgs(n *document.Node) ([]string, error) {
 }
 
 func (c *Config) xkb(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
 	fields := map[string]*string{
 		"rules": &c.Keyboard.Rules, "model": &c.Keyboard.Model, "layout": &c.Keyboard.Layout,
 		"variant": &c.Keyboard.Variant, "options": &c.Keyboard.Options, "file": &c.Keyboard.File,
@@ -2159,9 +2336,37 @@ func (c *Config) xkb(n *document.Node) error {
 
 func nodeName(n *document.Node) string { return n.Name.ValueString() }
 
-// stringArgs reads a node's string arguments, between min and max of them
-// (max < 0 is unbounded).
+// childrenOnly rejects a section that holds anything besides child nodes.
+func childrenOnly(n *document.Node) error {
+	if len(n.Arguments) != 0 || len(n.Properties) != 0 {
+		return fmt.Errorf("`%s` takes child nodes only", nodeName(n))
+	}
+	return nil
+}
+
+// argumentsOnly rejects a setting that holds anything besides arguments.
+func argumentsOnly(n *document.Node) error {
+	for key := range n.Properties {
+		return fmt.Errorf("`%s`: unexpected property `%s`", nodeName(n), key)
+	}
+	if len(n.Children) != 0 {
+		return fmt.Errorf("`%s`: unexpected node `%s`", nodeName(n), nodeName(n.Children[0]))
+	}
+	return nil
+}
+
+// stringArgs reads a node that holds between min and max string arguments
+// (max < 0 is unbounded) and nothing else.
 func stringArgs(n *document.Node, min, max int) ([]string, error) {
+	if err := argumentsOnly(n); err != nil {
+		return nil, err
+	}
+	return leadingStrings(n, min, max)
+}
+
+// leadingStrings is stringArgs for a node that may also hold properties or
+// children, which the caller checks.
+func leadingStrings(n *document.Node, min, max int) ([]string, error) {
 	if len(n.Arguments) < min || (max >= 0 && len(n.Arguments) > max) {
 		return nil, fmt.Errorf("wrong number of arguments (%d)", len(n.Arguments))
 	}
@@ -2177,6 +2382,9 @@ func stringArgs(n *document.Node, min, max int) ([]string, error) {
 }
 
 func intArg(n *document.Node, min, max int64) (int, error) {
+	if err := argumentsOnly(n); err != nil {
+		return 0, err
+	}
 	if len(n.Arguments) != 1 {
 		return 0, fmt.Errorf("`%s` takes one number", nodeName(n))
 	}

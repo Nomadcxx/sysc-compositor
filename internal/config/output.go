@@ -175,9 +175,12 @@ func (c *Config) FindOutput(name OutputName) *OutputConfig {
 }
 
 func (c *Config) output(n *document.Node) error {
-	names, err := stringArgs(n, 1, 1)
+	names, err := leadingStrings(n, 1, 1)
 	if err != nil {
 		return fmt.Errorf("output needs one name: %w", err)
+	}
+	for key := range n.Properties {
+		return fmt.Errorf("unexpected property `%s`", key)
 	}
 	output := OutputConfig{Name: names[0]}
 	var backgroundColor *Color
@@ -306,7 +309,7 @@ func outputModeNode(n *document.Node) (OutputMode, error) {
 		}
 		custom = value
 	}
-	value, err := stringArgs(n, 1, 1)
+	value, err := leadingStrings(n, 1, 1)
 	if err != nil {
 		return OutputMode{}, fmt.Errorf("mode: %w", err)
 	}

@@ -256,7 +256,8 @@ func TestShippedDefaultConfigIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Warnings) != 0 {
+	// numlock is Niri's default too; it is not applied yet (sysc-2457).
+	if !slices.Equal(cfg.Warnings, []string{"input.keyboard.numlock"}) {
 		t.Fatalf("warnings: %v", cfg.Warnings)
 	}
 	// Every bind in the shipped default has to be one the compositor applies:
