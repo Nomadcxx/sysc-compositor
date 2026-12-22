@@ -9,7 +9,7 @@ import (
 // LayoutFromConfig converts global layout values at the config/runtime boundary.
 func LayoutFromConfig(cfg *config.Config) *LayoutOptions {
 	return &LayoutOptions{
-		Gaps: cfg.Layout.Gaps, ColumnWidthProportion: cfg.Layout.ColumnWidthProportion,
+		Gaps: decorationWidth(cfg.Layout.Gaps), ColumnWidthProportion: cfg.Layout.ColumnWidthProportion,
 		FixedColumnWidth:         cfg.Layout.FixedColumnWidth,
 		WindowsChooseWidth:       cfg.Layout.WindowsChooseWidth,
 		PresetColumnWidths:       presetSizes(cfg.Layout.PresetColumnWidths),
@@ -36,7 +36,7 @@ func WorkspaceLayoutFromConfig(layout *config.WorkspaceLayout, tabIndicator conf
 	effective := tabIndicator.Merged(layout.TabIndicator)
 	return &wm.WorkspaceLayout{ConfigTabIndicator: &effective, TabIndicatorPart: layout.TabIndicator,
 		TabSpace: workspaceTabSpace(layout.TabIndicator, tabIndicator),
-		Gaps:     layout.Gaps, ColumnWidthProportion: layout.ColumnWidthProportion,
+		Gaps:     gapsPtr(layout.Gaps), ColumnWidthProportion: layout.ColumnWidthProportion,
 		FixedColumnWidth:         layout.FixedColumnWidth,
 		WindowsChooseWidth:       layout.WindowsChooseWidth,
 		PresetColumnWidths:       presetSizes(layout.PresetColumnWidths),
@@ -122,6 +122,15 @@ func centerFocusedColumnPtr(mode *config.CenterFocusedColumn) *layout.CenterFocu
 		return nil
 	}
 	value := centerFocusedColumn(*mode)
+	return &value
+}
+
+// gapsPtr rounds optional config gaps to whole pixels, as a decoration's width.
+func gapsPtr(gaps *float64) *int {
+	if gaps == nil {
+		return nil
+	}
+	value := decorationWidth(*gaps)
 	return &value
 }
 

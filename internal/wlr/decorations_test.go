@@ -28,7 +28,7 @@ func TestBorderDrawsAroundTheWindowAndShrinksIt(t *testing.T) {
 	layoutOptions := func(border config.FocusRing, shadow config.Shadow) *LayoutOptions {
 		ring := defaults.FocusRing
 		ring.Off = true
-		return &LayoutOptions{Gaps: defaults.Gaps, ColumnWidthProportion: 0.5,
+		return &LayoutOptions{Gaps: decorationWidth(defaults.Gaps), ColumnWidthProportion: 0.5,
 			InsertHint: defaults.InsertHint, FocusRing: ring, Border: border, Shadow: shadow}
 	}
 	border := config.FocusRing{Width: 8, ActiveColor: red, InactiveColor: green, UrgentColor: blue}
@@ -289,7 +289,7 @@ func TestTabIndicatorDrawsTabbedColumnsAndActivatesTabs(t *testing.T) {
 	red, green, yellow := config.Color{R: 1, A: 1}, config.Color{G: 1, A: 1}, config.Color{R: 1, G: 1, A: 1}
 	indicator := defaults.TabIndicator
 	indicator.Width, indicator.ActiveColor, indicator.InactiveColor = 8, &red, &green
-	layoutOptions := &LayoutOptions{Gaps: defaults.Gaps, ColumnWidthProportion: 0.5,
+	layoutOptions := &LayoutOptions{Gaps: decorationWidth(defaults.Gaps), ColumnWidthProportion: 0.5,
 		InsertHint: defaults.InsertHint, FocusRing: defaults.FocusRing, Border: defaults.Border,
 		Shadow: defaults.Shadow, TabIndicator: indicator}
 	rules := []config.WindowRule{{

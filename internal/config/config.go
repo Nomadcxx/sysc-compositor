@@ -137,7 +137,7 @@ type SwitchEvents struct {
 }
 
 type Layout struct {
-	Gaps                  int
+	Gaps                  float64
 	ColumnWidthProportion float64
 	FixedColumnWidth      int
 	// WindowsChooseWidth is an empty default-column-width block: a new
@@ -168,7 +168,7 @@ type Layout struct {
 // Each edge accepts -65535 to 65535; a negative value opens the area back up
 // beyond the output edge.
 type Struts struct {
-	Left, Right, Top, Bottom int
+	Left, Right, Top, Bottom float64
 }
 
 type Color struct{ R, G, B, A float64 }
@@ -1203,7 +1203,7 @@ func (c *Config) layout(n *document.Node) error {
 	for _, child := range n.Children {
 		switch nodeName(child) {
 		case "gaps":
-			value, err := intArg(child, 0, 1<<16-1)
+			value, err := rangeArg(child, 0, 1<<16-1)
 			if err != nil {
 				return err
 			}
@@ -1332,7 +1332,7 @@ func strutsBlock(n *document.Node) (Struts, error) {
 		return Struts{}, err
 	}
 	for _, edge := range n.Children {
-		value, err := intArg(edge, -65535, 65535)
+		value, err := rangeArg(edge, -65535, 65535)
 		if err != nil {
 			return Struts{}, fmt.Errorf("struts: %w", err)
 		}
@@ -2459,6 +2459,18 @@ func floatArg(n *document.Node, min, max float64) (float64, error) {
 	}
 	if value <= min || value > max {
 		return 0, fmt.Errorf("`%s` must be greater than %v and at most %v", nodeName(n), min, max)
+	}
+	return value, nil
+}
+
+// rangeArg reads one number from min to max, both allowed.
+func rangeArg(n *document.Node, min, max float64) (float64, error) {
+	value, err := numberArg(n)
+	if err != nil {
+		return 0, err
+	}
+	if value < min || value > max {
+		return 0, fmt.Errorf("`%s` must be from %v to %v", nodeName(n), min, max)
 	}
 	return value, nil
 }

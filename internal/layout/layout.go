@@ -12,23 +12,22 @@ type Bounds struct {
 // shrink the area on top of what layer-shell exclusive zones already took
 // from the output; negative values open it back up.
 type Struts struct {
-	Left, Right, Top, Bottom int
+	Left, Right, Top, Bottom float64
 }
 
 // Inset returns bounds with the struts removed from each edge. The remaining
 // width and height are clamped to zero.
+// ponytail: a fractional strut starts the area at the next whole logical pixel
+// where Niri takes the next physical one; they differ only at a fractional scale.
 func (s Struts) Inset(bounds Bounds) Bounds {
-	inset := bounds
-	inset.X += s.Left
-	inset.Y += s.Top
-	inset.Width -= s.Left + s.Right
-	if inset.Width < 0 {
-		inset.Width = 0
+	edges := func(start, size int, before, after float64) (int, int) {
+		from := int(math.Ceil(float64(start) + before))
+		to := int(math.Floor(float64(start+size) - after))
+		return from, max(0, to-from)
 	}
-	inset.Height -= s.Top + s.Bottom
-	if inset.Height < 0 {
-		inset.Height = 0
-	}
+	var inset Bounds
+	inset.X, inset.Width = edges(bounds.X, bounds.Width, s.Left, s.Right)
+	inset.Y, inset.Height = edges(bounds.Y, bounds.Height, s.Top, s.Bottom)
 	return inset
 }
 

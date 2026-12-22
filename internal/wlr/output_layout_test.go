@@ -12,7 +12,7 @@ import (
 func TestOutputLayoutAndBackdropReachTheirOutput(t *testing.T) {
 	c := newNested(t)
 	name := addConfigurableTestOutput(t, c)
-	gaps, width := 20, 400
+	gaps, width := 20.0, 400
 	red := config.Color{R: 1, A: 1}
 	if err := c.Reconfigure(Options{Animations: config.Animations{Off: true}, Outputs: []config.OutputConfig{{Name: name, Layout: &config.WorkspaceLayout{Gaps: &gaps, FixedColumnWidth: &width}, BackdropColor: &red}}, Workspaces: []wm.WorkspaceConfig{{Name: "side", OpenOnOutput: name}}}); err != nil {
 		t.Fatal(err)

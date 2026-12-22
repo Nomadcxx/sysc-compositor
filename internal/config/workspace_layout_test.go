@@ -317,3 +317,27 @@ output "DP-1" {
 		t.Errorf("merged insert hint = %+v, want plain white and on", hint)
 	}
 }
+
+// TestFractionalGapsAndStrutsLoad: Niri takes fractions for these, in every
+// layout section.
+func TestFractionalGapsAndStrutsLoad(t *testing.T) {
+	const section = "layout { gaps 8.5; struts { left 1.5; top -2.25; }; }\n"
+	cfg, err := Parse("fraction.kdl", []byte(section+"output \"DP-1\" { "+section+"}\nworkspace \"w\" { "+section+"}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Struts{Left: 1.5, Top: -2.25}
+	if cfg.Layout.Gaps != 8.5 || cfg.Layout.Struts != want {
+		t.Errorf("layout gaps %v, struts %+v", cfg.Layout.Gaps, cfg.Layout.Struts)
+	}
+	for _, part := range []*WorkspaceLayout{cfg.Outputs[0].Layout, cfg.Workspaces[0].Layout} {
+		if *part.Gaps != 8.5 || *part.Struts != want {
+			t.Errorf("part gaps %v, struts %+v", *part.Gaps, *part.Struts)
+		}
+	}
+	for _, bad := range []string{"gaps -0.5", "gaps 65535.5", "struts { left 65536; }"} {
+		if _, err := Parse("bad.kdl", []byte("layout { "+bad+"; }\n")); err == nil {
+			t.Errorf("%s loaded", bad)
+		}
+	}
+}

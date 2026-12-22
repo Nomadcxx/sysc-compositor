@@ -840,7 +840,7 @@ func normalizeOptions(opts Options) Options {
 	}
 	if opts.Layout == nil {
 		opts.Layout = &LayoutOptions{
-			Gaps: defaults.Layout.Gaps, ColumnWidthProportion: 0.5,
+			Gaps: decorationWidth(defaults.Layout.Gaps), ColumnWidthProportion: 0.5,
 			InsertHint: defaults.Layout.InsertHint, FocusRing: defaults.Layout.FocusRing,
 			Border: defaults.Layout.Border, Shadow: defaults.Layout.Shadow,
 			TabIndicator: defaults.Layout.TabIndicator, BackgroundColor: defaults.Layout.BackgroundColor,

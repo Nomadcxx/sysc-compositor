@@ -109,7 +109,7 @@ func TestConfigCreatedAfterStartupLoads(t *testing.T) {
 		t.Fatal("a missing searched config is not watched")
 	}
 
-	gaps := make(chan int, 1)
+	gaps := make(chan float64, 1)
 	go func() {
 		defer s.Terminate()
 		if err := os.MkdirAll(filepath.Dir(user), 0o700); err != nil {
@@ -185,7 +185,7 @@ func TestReportConfigGapsNamesUnappliedSections(t *testing.T) {
 }
 
 func TestWorkspaceLayoutReachesTheModelOptions(t *testing.T) {
-	gaps := 8
+	gaps := 8.0
 	proportion := 0.75
 	display := config.ColumnDisplayNormal
 	centerNever := config.CenterFocusedColumnNever
