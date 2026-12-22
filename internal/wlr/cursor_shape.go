@@ -5,7 +5,9 @@ package wlr
 #cgo CFLAGS: -DWLR_USE_UNSTABLE
 
 #include <wlr/types/wlr_cursor_shape_v1.h>
+#include <stdlib.h>
 #include <wlr/types/wlr_seat.h>
+#include <wlr/types/wlr_xcursor_manager.h>
 
 // A shape request counts only from the client the user seat's pointer is
 // over, for its pointer: an injected seat's clients and tablet tools do not
@@ -21,7 +23,28 @@ import "C"
 import "unsafe"
 
 // cursorShapeVersion is the wp_cursor_shape_manager_v1 version advertised.
-const cursorShapeVersion = 1
+const cursorShapeVersion = 2
+
+// shapeStandIns are the shapes version 2 added and what to draw where the theme
+// has no image for them. Many themes do not, and the pointer would vanish.
+var shapeStandIns = map[string]string{"dnd-ask": "copy", "all-resize": "all-scroll"}
+
+// shapeImage is the theme image to draw for a shape.
+func shapeImage(shape string, inTheme func(string) bool) string {
+	if standIn, ok := shapeStandIns[shape]; ok && !inTheme(shape) {
+		return standIn
+	}
+	return shape
+}
+
+func (c *Compositor) themeHasCursor(name string) bool {
+	if c.xcursorManager == nil {
+		return false
+	}
+	image := C.CString(name)
+	defer C.free(unsafe.Pointer(image))
+	return C.wlr_xcursor_manager_get_xcursor((*C.struct_wlr_xcursor_manager)(unsafe.Pointer(c.xcursorManager)), image, 1) != nil
+}
 
 func (c *Compositor) createCursorShape() bool {
 	manager := C.wlr_cursor_shape_manager_v1_create(c.display, cursorShapeVersion)
@@ -46,7 +69,7 @@ func (c *Compositor) handleRequestSetShape(data unsafe.Pointer) {
 		c.cursorSurfaceDestroy = nil
 	}
 	c.cursorSurface, c.cursorClientSet = nil, false
-	c.cursorShape = C.GoString(C.wlr_cursor_shape_v1_name(event.shape))
+	c.cursorShape = shapeImage(C.GoString(C.wlr_cursor_shape_v1_name(event.shape)), c.themeHasCursor)
 	if c.pointerGrab == nil {
 		c.showCursorImage(c.cursorShape)
 	}

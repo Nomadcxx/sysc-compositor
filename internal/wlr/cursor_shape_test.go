@@ -2,6 +2,7 @@ package wlr
 
 import (
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -40,6 +41,28 @@ func TestCursorShapeDropsPreviousSurfaceListeners(t *testing.T) {
 		}
 		if c.cursorShape != "text" {
 			t.Fatalf("pointer shape = %q, want text", c.cursorShape)
+		}
+	}
+}
+
+// TestNewShapesFallBackToOnesThemesHave: only the shapes version 2 added stand
+// in for another, and only where the theme lacks them.
+func TestNewShapesFallBackToOnesThemesHave(t *testing.T) {
+	has := func(names ...string) func(string) bool {
+		return func(name string) bool { return slices.Contains(names, name) }
+	}
+	for _, test := range []struct {
+		shape string
+		theme func(string) bool
+		want  string
+	}{
+		{"dnd-ask", has("dnd-ask"), "dnd-ask"},
+		{"dnd-ask", has("copy"), "copy"},
+		{"all-resize", has("all-scroll"), "all-scroll"},
+		{"text", has(), "text"},
+	} {
+		if got := shapeImage(test.shape, test.theme); got != test.want {
+			t.Errorf("%s drew %s, want %s", test.shape, got, test.want)
 		}
 	}
 }
