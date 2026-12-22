@@ -49,3 +49,45 @@ func TestGradientCoordinatesAndPremultipliedInterpolation(t *testing.T) {
 		t.Errorf("hue routes did not follow opposite arcs: shorter=%v longer=%v", shorter, longer)
 	}
 }
+
+func TestGradientFramePartsMatchTheWholeBox(t *testing.T) {
+	gradient := config.Gradient{From: config.Color{R: 1, A: 1}, To: config.Color{B: 1, A: 1}, Angle: 45, Interpolation: "srgb"}
+	frame := GradientFrame{Size: image.Pt(400, 300), Area: image.Rect(-50, -20, 500, 400), Gradient: gradient,
+		Border: 4, Hole: true, Outer: config.CornerRadius{14, 14, 14, 14}, Inner: config.CornerRadius{10, 10, 10, 10}, Scale: 2}
+	pixels := 0
+	for _, part := range frame.Parts() {
+		pixels += part.Image.Rect.Dx() * part.Image.Rect.Dy()
+	}
+	if pixels > 2*2*4*14*14+4*32*50 {
+		t.Errorf("a ring took %d pixels, want its corners and scaled-down edges only", pixels)
+	}
+	at := func(x, y int) (r, b, a uint8) {
+		for _, part := range frame.Parts() {
+			if image.Pt(x, y).In(part.Box) {
+				sx := (x - part.Box.Min.X) * part.Image.Rect.Dx() / part.Box.Dx()
+				sy := (y - part.Box.Min.Y) * part.Image.Rect.Dy() / part.Box.Dy()
+				c := part.Image.RGBAAt(sx, sy)
+				return c.R, c.B, c.A
+			}
+		}
+		return 0, 0, 0
+	}
+	for _, p := range []image.Point{{0, 0}, {399, 299}, {200, 150}, {200, 10}} {
+		if _, _, a := at(p.X, p.Y); a != 0 {
+			t.Errorf("ring at %v has alpha %d, want a rounded corner or the hole", p, a)
+		}
+	}
+	whole := GradientImage(image.Rect(0, 0, 400, 300), frame.Area, gradient)
+	points := []image.Point{{200, 1}, {200, 298}, {1, 150}, {398, 150}}
+	for _, hole := range []bool{true, false} {
+		if frame.Hole = hole; !hole {
+			points = append(points, image.Pt(200, 150), image.Pt(200, 10))
+		}
+		for _, p := range points {
+			want := whole.RGBAAt(p.X, p.Y)
+			if r, b, a := at(p.X, p.Y); a != 255 || max(r, want.R)-min(r, want.R) > 3 || max(b, want.B)-min(b, want.B) > 3 {
+				t.Errorf("hole %v at %v = %d, %d, %d, want %v", hole, p, r, b, a, want)
+			}
+		}
+	}
+}

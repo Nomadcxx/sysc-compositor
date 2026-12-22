@@ -169,6 +169,8 @@ type FocusRing struct {
 	Off                                     bool
 	Width                                   float64
 	ActiveColor, InactiveColor, UrgentColor Color
+	// Gradients is drawn in place of the colors where one is set.
+	Gradients Gradients
 }
 
 // BorderRule is Niri's partial focus ring or border: unset fields inherit.
@@ -176,6 +178,7 @@ type BorderRule struct {
 	On, Off                                 bool
 	Width                                   *float64
 	ActiveColor, InactiveColor, UrgentColor *Color
+	Gradients                               Gradients
 }
 
 // mergeOnOff lays a part's on and off flags over a rule's, Niri's
@@ -189,6 +192,39 @@ func mergeOnOff(on, off *bool, partOn, partOff bool) {
 	}
 }
 
+// Gradients is the gradient of each state of a ring, border or tab, or nil.
+type Gradients struct{ Active, Inactive, Urgent *Gradient }
+
+// merged lays a part's gradients over g. As in Niri, a color replaces the
+// gradient set before it, and a gradient beside a color wins.
+func (g Gradients) merged(part Gradients, active, inactive, urgent *Color) Gradients {
+	pick := func(old, gradient *Gradient, color *Color) *Gradient {
+		if gradient != nil || color != nil {
+			return gradient
+		}
+		return old
+	}
+	return Gradients{Active: pick(g.Active, part.Active, active),
+		Inactive: pick(g.Inactive, part.Inactive, inactive), Urgent: pick(g.Urgent, part.Urgent, urgent)}
+}
+
+// read parses the gradient node of one state.
+func (g *Gradients) read(node *document.Node) error {
+	gradient, err := parseGradient(node)
+	if err != nil {
+		return fmt.Errorf("%s: %w", nodeName(node), err)
+	}
+	switch nodeName(node) {
+	case "active-gradient":
+		g.Active = gradient
+	case "inactive-gradient":
+		g.Inactive = gradient
+	default:
+		g.Urgent = gradient
+	}
+	return nil
+}
+
 // merge lays part over r, Niri's MergeWith<BorderRule> for BorderRule.
 func (r BorderRule) merge(part BorderRule) BorderRule {
 	mergeOnOff(&r.On, &r.Off, part.On, part.Off)
@@ -196,6 +232,7 @@ func (r BorderRule) merge(part BorderRule) BorderRule {
 	r.ActiveColor = cmp.Or(part.ActiveColor, r.ActiveColor)
 	r.InactiveColor = cmp.Or(part.InactiveColor, r.InactiveColor)
 	r.UrgentColor = cmp.Or(part.UrgentColor, r.UrgentColor)
+	r.Gradients = r.Gradients.merged(part.Gradients, part.ActiveColor, part.InactiveColor, part.UrgentColor)
 	return r
 }
 
@@ -215,6 +252,7 @@ func (f FocusRing) Merged(part BorderRule) FocusRing {
 			*field.to = *field.from
 		}
 	}
+	f.Gradients = f.Gradients.merged(part.Gradients, part.ActiveColor, part.InactiveColor, part.UrgentColor)
 	return f
 }
 
@@ -252,6 +290,7 @@ type TabIndicator struct {
 	Position                                TabIndicatorPosition
 	GapsBetweenTabs, CornerRadius           float64
 	ActiveColor, InactiveColor, UrgentColor *Color
+	Gradients                               Gradients
 }
 
 // TabIndicatorPart is Niri's partial tab indicator: unset fields inherit.
@@ -261,6 +300,7 @@ type TabIndicatorPart struct {
 	Gap, Width, Length, GapsBetweenTabs, CornerRadius *float64
 	Position                                          *TabIndicatorPosition
 	ActiveColor, InactiveColor, UrgentColor           *Color
+	Gradients                                         Gradients
 }
 
 func (p TabIndicatorPart) merge(part TabIndicatorPart) TabIndicatorPart {
@@ -274,6 +314,7 @@ func (p TabIndicatorPart) merge(part TabIndicatorPart) TabIndicatorPart {
 	p.ActiveColor = cmp.Or(part.ActiveColor, p.ActiveColor)
 	p.InactiveColor = cmp.Or(part.InactiveColor, p.InactiveColor)
 	p.UrgentColor = cmp.Or(part.UrgentColor, p.UrgentColor)
+	p.Gradients = p.Gradients.merged(part.Gradients, part.ActiveColor, part.InactiveColor, part.UrgentColor)
 	return p
 }
 
@@ -304,6 +345,7 @@ func (t TabIndicator) Merged(part TabIndicatorPart) TabIndicator {
 	t.ActiveColor = cmp.Or(part.ActiveColor, t.ActiveColor)
 	t.InactiveColor = cmp.Or(part.InactiveColor, t.InactiveColor)
 	t.UrgentColor = cmp.Or(part.UrgentColor, t.UrgentColor)
+	t.Gradients = t.Gradients.merged(part.Gradients, part.ActiveColor, part.InactiveColor, part.UrgentColor)
 	return t
 }
 
@@ -395,7 +437,7 @@ func (c *Config) tabIndicatorPart(node *document.Node, prefix string, colorsOnly
 				part.UrgentColor = &value
 			}
 		case "active-gradient", "inactive-gradient", "urgent-gradient":
-			if err := c.unappliedGradient(child, prefix); err != nil {
+			if err := part.Gradients.read(child); err != nil {
 				return part, err
 			}
 		default:
@@ -1589,7 +1631,7 @@ func (c *Config) borderRule(node *document.Node, prefix string) (BorderRule, err
 				rule.UrgentColor = &value
 			}
 		case "active-gradient", "inactive-gradient", "urgent-gradient":
-			if err := c.unappliedGradient(child, prefix); err != nil {
+			if err := rule.Gradients.read(child); err != nil {
 				return rule, err
 			}
 		default:

@@ -244,6 +244,29 @@ func TestBorderDrawsAroundTheWindowAndShrinksIt(t *testing.T) {
 		})
 		assertBorder("border without background", nrgba(red))
 
+		// A gradient draws in the color's place, in a ring and in a fill, and
+		// the color comes back when the gradient goes.
+		graded := border
+		graded.Gradients.Active = &config.Gradient{From: green, To: green, Angle: 180}
+		for _, step := range []struct {
+			name       string
+			border     config.FocusRing
+			background bool
+			want       color.NRGBA
+		}{{"gradient ring", graded, false, nrgba(green)}, {"gradient fill", graded, true, nrgba(green)},
+			{"color after a gradient", border, false, nrgba(red)}} {
+			onCompositor(t, c, func() {
+				if err := c.Reconfigure(Options{Animations: animations, Layout: layoutOptions(step.border, shadow),
+					WindowRules: targetRule(&step.background)}); err != nil {
+					t.Errorf("%s: %v", step.name, err)
+				}
+				if drawn := c.gradientNodes[view.borderNode] != nil; drawn != (step.border.Gradients.Active != nil) {
+					t.Errorf("%s: drawn as a gradient = %v", step.name, drawn)
+				}
+			})
+			assertBorder(step.name, step.want)
+		}
+
 		off := border
 		off.Off = true
 		onCompositor(t, c, func() {
