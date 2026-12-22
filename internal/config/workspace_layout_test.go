@@ -156,7 +156,7 @@ workspace "plain" {
 		t.Errorf("a workspace without background-color = %v, want nil", *got)
 	}
 	for _, src := range []string{
-		`layout { background-color "rebeccapurple"; }`,
+		`layout { background-color "rebeccaviolet"; }`,
 		`workspace "x" { layout { background-color 12; } }`,
 	} {
 		if _, err := Parse("bad-background.kdl", []byte(src)); err == nil {

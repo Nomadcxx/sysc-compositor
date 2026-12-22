@@ -19,7 +19,7 @@
           pname = "sysc-compositor";
           version = "0.1.0";
           src = self;
-          vendorHash = "sha256-Jkts2v/Ga8JBaklDuw5cYqkf/oXPEy2wSKNFmaX/mx8=";
+          vendorHash = "sha256-zPgZFc/jA6Xoj8c1uUKVjwAZD87IL+HquCEtsmgkU6M=";
 
           nativeBuildInputs = with pkgs; [
             pkg-config

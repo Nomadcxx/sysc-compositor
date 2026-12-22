@@ -44,11 +44,7 @@ func parseGradient(node *document.Node) (*Gradient, error) {
 			if !ok {
 				return nil, fmt.Errorf("gradient %s must be a color string", key)
 			}
-			var color Color
-			var err error
-			if value != "transparent" {
-				color, err = parseHexColor(value)
-			}
+			color, err := parseColor(value)
 			if err != nil {
 				return nil, err
 			}
