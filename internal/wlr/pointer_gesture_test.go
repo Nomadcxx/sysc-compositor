@@ -168,6 +168,9 @@ func TestModMiddleDragPans(t *testing.T) {
 			}
 			pointer.button(buttonMiddle, false)
 
+			// From low on the output, so that the drag passes half a workspace,
+			// gap included, with no momentum to help it.
+			y = float64(bounds.Y) + float64(bounds.Height)*0.9
 			pointer.moveTo(x, y)
 			pointer.button(buttonMiddle, true)
 			pointer.moveTo(x, y-float64(bounds.Height)*0.45)
@@ -175,10 +178,9 @@ func TestModMiddleDragPans(t *testing.T) {
 				t.Errorf("workspace offset %v (%v) after 0.45 of the output", offset, ok)
 			}
 			pointer.moveTo(x, float64(bounds.Y+1))
-			// The momentum carries it the rest of the way.
 			pointer.button(buttonMiddle, false)
 			if focusedWorkspaceID(c) == first {
-				t.Error("a drag up by half the output did not switch the workspace")
+				t.Error("a drag up by most of the output did not switch the workspace")
 			}
 			keyboard.key(c.modKeycode(), false)
 			c.model.FocusWorkspaceID(first)
