@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Nomadcxx/sysc-compositor/internal/bind"
+	"github.com/mazznoer/csscolorparser"
 	"github.com/sblinch/kdl-go"
 	"github.com/sblinch/kdl-go/document"
 )
@@ -1885,18 +1886,15 @@ func colorArg(n *document.Node) (Color, error) {
 	if len(n.Arguments) == 1 {
 		value, ok := n.Arguments[0].Value.(string)
 		if !ok {
-			return Color{}, fmt.Errorf("color must be a hex string or four integers")
+			return Color{}, fmt.Errorf("color must be a string or four integers")
 		}
 		if len(n.Children) != 0 || len(n.Properties) != 0 {
 			return Color{}, fmt.Errorf("color cannot have children or properties")
 		}
-		if value == "transparent" {
-			return Color{}, nil
-		}
-		return parseHexColor(value)
+		return parseColor(value)
 	}
 	if len(n.Arguments) != 4 || len(n.Children) != 0 || len(n.Properties) != 0 {
-		return Color{}, fmt.Errorf("color needs a hex string or four integers")
+		return Color{}, fmt.Errorf("color needs a string or four integers")
 	}
 	var components [4]float64
 	for i, arg := range n.Arguments {
@@ -1909,40 +1907,14 @@ func colorArg(n *document.Node) (Color, error) {
 	return Color{components[0], components[1], components[2], components[3]}, nil
 }
 
-// ponytail: hex forms and "transparent" (in colorArg) cover this config's colors; other CSS names and rgb()/hsl() need a parser dependency.
-func parseHexColor(value string) (Color, error) {
-	if len(value) < 2 || value[0] != '#' {
-		return Color{}, fmt.Errorf("color %q must use #RGB, #RGBA, #RRGGBB, or #RRGGBBAA", value)
+// parseColor reads any CSS color, with the parser Niri's configuration uses.
+func parseColor(value string) (Color, error) {
+	color, err := csscolorparser.Parse(value)
+	if err != nil {
+		return Color{}, fmt.Errorf("invalid color %q: %w", value, err)
 	}
-	hex := value[1:]
-	var rgba [4]uint8
-	switch len(hex) {
-	case 3, 4:
-		for i := range hex {
-			nibble, err := strconv.ParseUint(hex[i:i+1], 16, 8)
-			if err != nil {
-				return Color{}, fmt.Errorf("invalid hex color %q", value)
-			}
-			rgba[i] = uint8(nibble * 17)
-		}
-		if len(hex) == 3 {
-			rgba[3] = 255
-		}
-	case 6, 8:
-		for i := range len(hex) / 2 {
-			component, err := strconv.ParseUint(hex[i*2:i*2+2], 16, 8)
-			if err != nil {
-				return Color{}, fmt.Errorf("invalid hex color %q", value)
-			}
-			rgba[i] = uint8(component)
-		}
-		if len(hex) == 6 {
-			rgba[3] = 255
-		}
-	default:
-		return Color{}, fmt.Errorf("color %q must use #RGB, #RGBA, #RRGGBB, or #RRGGBBAA", value)
-	}
-	return Color{float64(rgba[0]) / 255, float64(rgba[1]) / 255, float64(rgba[2]) / 255, float64(rgba[3]) / 255}, nil
+	color = color.Clamp()
+	return Color{color.R, color.G, color.B, color.A}, nil
 }
 
 func (c *Config) blur(n *document.Node) error {
