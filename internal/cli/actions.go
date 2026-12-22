@@ -16,17 +16,7 @@ func parseAction(args []string) (ipc.Action, error) {
 	}
 	name := ""
 	for _, candidate := range ipc.Actions {
-		var command strings.Builder
-		for i, r := range candidate {
-			if r >= 'A' && r <= 'Z' {
-				if i > 0 {
-					command.WriteByte('-')
-				}
-				r += 'a' - 'A'
-			}
-			command.WriteRune(r)
-		}
-		if command.String() == args[0] {
+		if actionCommand(candidate) == args[0] {
 			name = candidate
 			break
 		}

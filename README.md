@@ -44,8 +44,10 @@ are listed here as each one is published.
 ```
 sysc-compositor                       # run (nested inside an existing session)
 sysc-compositor -c CONFIG             # run with a config
+sysc-compositor -- COMMAND...         # run, then start COMMAND in the session
 sysc-compositor validate [-c CONFIG]  # check a config without running it
 sysc-compositor msg [--json] REQUEST  # talk to a running compositor over $NIRI_SOCKET
+sysc-compositor completions SHELL     # print completions for bash, fish or zsh
 ```
 
 ## Moving from Niri

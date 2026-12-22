@@ -45,6 +45,8 @@ func Main(name string, args []string, env Env) int {
 			return validateConfig(name, args[1:], env)
 		case "touch-probe":
 			return touchProbe(name, args[1:], env)
+		case "completions":
+			return completions(name, args[1:], env)
 		case "-V", "--version":
 			fmt.Fprintln(env.Stdout, server.Version())
 			return 0
@@ -54,12 +56,14 @@ func Main(name string, args []string, env Env) int {
 	if err != nil {
 		return usage(name, env, err.Error())
 	}
-	return run(name, options.configPath, options.session, env)
+	return run(name, options, env)
 }
 
 type runOptions struct {
 	configPath string
 	session    bool
+	// command follows `--` and runs once the compositor is up.
+	command []string
 }
 
 func parseRunOptions(args []string) (runOptions, error) {
@@ -74,6 +78,9 @@ func parseRunOptions(args []string) (runOptions, error) {
 			}
 			i++
 			options.configPath = args[i]
+		case "--":
+			options.command = args[i+1:]
+			return options, nil
 		default:
 			return runOptions{}, fmt.Errorf("unknown argument %s", args[i])
 		}
@@ -83,7 +90,7 @@ func parseRunOptions(args []string) (runOptions, error) {
 
 // usage describes the installed sysc-compositor command.
 func usage(name string, env Env, problem string) int {
-	fmt.Fprintf(env.Stderr, "%s: %s\nusage: sysc-compositor [--session] [-c CONFIG] | sysc-compositor validate [-c CONFIG] | sysc-compositor msg [--json] REQUEST | sysc-compositor touch-probe [--display NAME] [--timeout DURATION] [--no-window] [--until-stroke]\n", name, problem)
+	fmt.Fprintf(env.Stderr, "%s: %s\nusage: sysc-compositor [--session] [-c CONFIG] [-- COMMAND...] | sysc-compositor validate [-c CONFIG] | sysc-compositor msg [--json] REQUEST | sysc-compositor touch-probe [--display NAME] [--timeout DURATION] [--no-window] [--until-stroke] | sysc-compositor completions bash|fish|zsh\n", name, problem)
 	return 2
 }
 
@@ -132,7 +139,7 @@ func reportConfigGaps(name string, cfg *config.Config, w io.Writer) {
 
 // run starts the compositor. A config that fails to load is reported and the
 // defaults are used, as niri does.
-func run(name, configFlag string, sessionMode bool, env Env) int {
+func run(name string, options runOptions, env Env) int {
 	diagnostics, perfErr := perf.Start(env.Getenv("SYSC_BENCH_DIAGNOSTICS"))
 	if perfErr != nil {
 		fmt.Fprintf(env.Stderr, "%s: benchmark diagnostics: %v\n", name, perfErr)
@@ -141,7 +148,7 @@ func run(name, configFlag string, sessionMode bool, env Env) int {
 	defer diagnostics.Close()
 	// wlroots objects belong to the thread that created them.
 	runtime.LockOSThread()
-	path := config.Locate(configFlag, env.Getenv)
+	path := config.Locate(options.configPath, env.Getenv)
 	first, prepareErr := config.PrepareUserConfig(path, env.Getenv, time.Now())
 	if first.Imported != "" {
 		fmt.Fprintf(env.Stderr, "%s: imported Niri config from %s to %s\n", name, first.Imported, first.Wrote)
@@ -175,7 +182,8 @@ func run(name, configFlag string, sessionMode bool, env Env) int {
 		return 1
 	}
 	defer s.Destroy()
-	if sessionMode {
+	s.SetStartupCommand(options.command)
+	if options.session {
 		lifecycle, err := session.Activate(session.Environment{
 			WaylandDisplay: s.SocketName(), NiriSocket: s.NiriSocket(),
 			SyscSocket: s.ControlPath(), Display: s.Display(),
@@ -186,7 +194,7 @@ func run(name, configFlag string, sessionMode bool, env Env) int {
 		}
 		defer lifecycle.Close()
 	}
-	s.StartDBus(sessionMode)
+	s.StartDBus(options.session)
 	// sysc-compositor.service is Type=notify: graphical-session.target, and the
 	// shell with it, waits for this.
 	if err := session.NotifyReady(); err != nil {
@@ -300,12 +308,12 @@ func msg(name string, args []string, env Env) int {
 		if asJSON {
 			fmt.Fprintln(env.Stdout, string(value))
 		} else {
-			var indented bytes.Buffer
-			if err := json.Indent(&indented, value, "", "  "); err != nil {
-				fmt.Fprintf(env.Stderr, "Error: formatting response: %v\n", err)
+			var text bytes.Buffer
+			if err := printReadable(&text, req.Name, value); err != nil {
+				fmt.Fprintf(env.Stderr, "Error: unexpected response: %v\n", err)
 				return 1
 			}
-			fmt.Fprintln(env.Stdout, indented.String())
+			_, _ = text.WriteTo(env.Stdout)
 		}
 	}
 	return 0
@@ -386,6 +394,9 @@ func streamEvents(name, socket string, asJSON bool, env Env) int {
 		if err != nil {
 			fmt.Fprintf(env.Stderr, "Error: error reading event from %s: %v\n", name, err)
 			return 1
+		}
+		if !asJSON {
+			line = []byte(readableEvent(bytes.TrimSpace(line)) + "\n")
 		}
 		if _, err := env.Stdout.Write(line); err != nil {
 			fmt.Fprintf(env.Stderr, "Error: writing event: %v\n", err)
