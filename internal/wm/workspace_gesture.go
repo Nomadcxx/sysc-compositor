@@ -45,7 +45,18 @@ type workspaceGesture struct {
 	start    float64
 	clamped  bool
 	dnd      bool
-	tracker  overviewGestureTracker
+	// travel is the pixels per workspace of a mouse drag, which moves the
+	// workspaces with the pointer; zero for a touchpad.
+	travel  float64
+	tracker overviewGestureTracker
+}
+
+// pixels is how far the gesture moves for one workspace.
+func (g *workspaceGesture) pixels() float64 {
+	if g.travel > 0 {
+		return g.travel
+	}
+	return workspaceGesturePixels
 }
 
 // bounds is Niri's min_max: one workspace either side of the start outside
@@ -105,6 +116,16 @@ func (m *Model) BeginWorkspaceDND(output string) bool {
 	return true
 }
 
+// BeginWorkspacePan starts a mouse drag of output's workspaces. height is the
+// output's, so that the workspaces stay under the pointer.
+func (m *Model) BeginWorkspacePan(output string, height int) bool {
+	if height <= 0 || !m.BeginWorkspaceGesture(output) {
+		return false
+	}
+	m.workspaceGesture.travel = float64(height) * (1 + overviewWorkspaceGap)
+	return true
+}
+
 // UpdateWorkspaceGesture moves the gesture by deltaY logical pixels, positive
 // towards later workspaces. zoom is the overview zoom, 1 when it is closed.
 func (m *Model) UpdateWorkspaceGesture(deltaY float64, timestamp time.Duration, zoom float64) bool {
@@ -131,11 +152,15 @@ func (m *Model) UpdateWorkspaceGesture(deltaY float64, timestamp time.Duration, 
 	}
 	// Niri reduces the effect of the overview zoom on the touchpad somewhat.
 	zoom = gestureZoom(zoom)
-	g.tracker.push(deltaY/((zoom-1)/2.5+1), timestamp)
+	scale := (zoom-1)/2.5 + 1
+	if g.travel > 0 {
+		scale = zoom
+	}
+	g.tracker.push(deltaY/scale, timestamp)
 	center := g.center(out)
 	lo, hi := g.bounds(out, center)
 	band := rubberBand{workspaceRubberBand, workspaceRubberLimit / zoom}
-	offset := band.clamp(lo, hi, g.start+g.tracker.position/workspaceGesturePixels) + float64(center-out.active)
+	offset := band.clamp(lo, hi, g.start+g.tracker.position/g.pixels()) + float64(center-out.active)
 	if offset == out.switchOffset {
 		return false
 	}
@@ -160,10 +185,10 @@ func (m *Model) EndWorkspaceGesture(timestamp time.Duration, zoom float64) (outp
 	center := g.center(out)
 	lo, hi := g.bounds(out, center)
 	band := rubberBand{workspaceRubberBand, workspaceRubberLimit / gestureZoom(zoom)}
-	projected := g.start + g.tracker.projectedEndPosition()/workspaceGesturePixels
+	projected := g.start + g.tracker.projectedEndPosition()/g.pixels()
 	target := center + int(math.Round(min(max(projected, lo), hi)))
-	velocity = g.tracker.velocity() / workspaceGesturePixels *
-		band.clampDerivative(lo, hi, g.start+g.tracker.position/workspaceGesturePixels)
+	velocity = g.tracker.velocity() / g.pixels() *
+		band.clampDerivative(lo, hi, g.start+g.tracker.position/g.pixels())
 	if g.dnd {
 		target = center + int(math.Round(min(max(g.start+g.tracker.position/1500, lo), hi)))
 		velocity = 0

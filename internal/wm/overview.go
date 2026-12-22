@@ -69,8 +69,12 @@ func (t *overviewGestureTracker) projectedEndPosition() float64 {
 const windowDragThreshold = 8.0
 
 // WindowDragTarget describes the proposed insertion point and its hint bounds.
+// A drop between two workspaces of the overview has no WorkspaceID: it makes
+// a new workspace at NewIndex on Output.
 type WindowDragTarget struct {
 	WorkspaceID uint64
+	Output      string
+	NewIndex    int
 	Position    layout.InsertPosition
 	Hint        layout.Bounds
 }
@@ -101,17 +105,29 @@ func (m *Model) BeginWindowDrag(id uint64, x, y float64) bool {
 	return true
 }
 
+// recognize reports whether the pointer has moved far enough to drag.
+func (d *WindowDrag) recognize(x, y float64) bool {
+	dx, dy := x-d.StartX, y-d.StartY
+	d.Started = d.Started || dx*dx+dy*dy >= windowDragThreshold*windowDragThreshold
+	return d.Started
+}
+
+// StartWindowDrag starts a drag without waiting for the pointer to move.
+func (m *Model) StartWindowDrag() {
+	if m.windowDrag != nil {
+		m.windowDrag.Started = true
+	}
+}
+
 // UpdateWindowDrag recognizes movement after eight logical pixels and tracks its target.
 func (m *Model) UpdateWindowDrag(x, y float64, output string) (WindowDrag, bool) {
 	if m.windowDrag == nil {
 		return WindowDrag{}, false
 	}
 	drag := m.windowDrag
-	dx, dy := x-drag.StartX, y-drag.StartY
-	if !drag.Started && dx*dx+dy*dy < windowDragThreshold*windowDragThreshold {
+	if !drag.recognize(x, y) {
 		return cloneWindowDrag(*drag), false
 	}
-	drag.Started = true
 	state := m.windows[drag.WindowID]
 	if output == "" {
 		output = state.output
@@ -123,7 +139,7 @@ func (m *Model) UpdateWindowDrag(x, y float64, output string) (WindowDrag, bool)
 	}
 	workspace := targetOutput.workspaces[targetOutput.active]
 	position := workspace.strip.InsertionPositionAt(x, y)
-	target := WindowDragTarget{WorkspaceID: workspace.id, Position: position,
+	target := WindowDragTarget{WorkspaceID: workspace.id, Output: targetOutput.name, Position: position,
 		Hint: workspace.strip.InsertHintBounds(position)}
 	drag.Target = &target
 	return cloneWindowDrag(*drag), true
@@ -424,6 +440,15 @@ func (m *Model) SelectOverviewAt(output string, x, y, zoom float64) bool {
 			return false
 		}
 	} else if !m.FocusWorkspaceID(hit.WorkspaceID) {
+		return false
+	}
+	m.CloseOverview()
+	return true
+}
+
+// SelectOverviewWindow focuses a window and closes the overview onto it.
+func (m *Model) SelectOverviewWindow(id uint64) bool {
+	if !m.overview.open || !m.FocusWindow(id) {
 		return false
 	}
 	m.CloseOverview()
