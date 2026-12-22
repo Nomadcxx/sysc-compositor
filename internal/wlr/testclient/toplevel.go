@@ -471,6 +471,7 @@ struct sysc_idle_client {
 	uint32_t configure_serial, acked_serial;
 	unsigned int configure_count;
 	int configured_width, configured_height;
+	int first_width, first_height; // of the first configure since it was unmapped
 	bool configured_maximized;
 	bool configured;
 	int events[SYSC_IDLE_EVENTS];
@@ -567,6 +568,10 @@ static void sysc_idle_toplevel_configure(void *data, struct wl_proxy *proxy,
 	struct sysc_idle_client *c = data;
 	c->configured_width = width;
 	c->configured_height = height;
+	if (!c->configured) {
+		c->first_width = width;
+		c->first_height = height;
+	}
 	c->configured_maximized = false;
 	uint32_t *state;
 	wl_array_for_each(state, states) {
@@ -1192,6 +1197,31 @@ static int sysc_client_set_size_limits(struct sysc_idle_client *c, int min_width
 	wl_surface_commit(c->surface);
 	return wl_display_roundtrip(c->display) < 0 ? -1 : 0;
 }
+// Unmaps the toplevel, then maps it again through a fresh initial commit.
+static int sysc_client_remap(struct sysc_idle_client *c) {
+	wl_surface_attach(c->surface, NULL, 0, 0);
+	wl_surface_commit(c->surface);
+	if (wl_display_roundtrip(c->display) < 0) {
+		return -1;
+	}
+	c->configured = false;
+	wl_surface_commit(c->surface);
+	// The compositor answers from an idle callback, within two round trips.
+	for (int i = 0; i < 3 && !c->configured; i++) {
+		if (wl_display_roundtrip(c->display) < 0) {
+			return -1;
+		}
+	}
+	if (!c->configured) {
+		return -2;
+	}
+	wl_proxy_marshal_flags(c->xdg_surface, 4, NULL, 1, 0, c->configure_serial);
+	c->acked_serial = c->configure_serial;
+	wl_surface_attach(c->surface, c->buffer, 0, 0);
+	wl_surface_damage(c->surface, 0, 0, 200, 150);
+	wl_surface_commit(c->surface);
+	return wl_display_roundtrip(c->display) < 0 ? -1 : 0;
+}
 static bool sysc_client_pointer_locked(struct sysc_idle_client *c) { return c->pointer_locked; }
 static double sysc_client_relative_dx(struct sysc_idle_client *c) { return c->relative_dx; }
 static double sysc_client_relative_dy(struct sysc_idle_client *c) { return c->relative_dy; }
@@ -1548,6 +1578,23 @@ func (c *ToplevelClient) SetMaximized(maximized bool) error {
 // ConfiguredState is the most recent native toplevel configure.
 func (c *ToplevelClient) ConfiguredState() (width, height int, maximized bool) {
 	return int(c.state.configured_width), int(c.state.configured_height), bool(c.state.configured_maximized)
+}
+
+// FirstConfigure is the size of the configure that answered the latest initial
+// commit.
+func (c *ToplevelClient) FirstConfigure() (width, height int) {
+	return int(c.state.first_width), int(c.state.first_height)
+}
+
+// Remap unmaps the toplevel with a null buffer and maps it again.
+func (c *ToplevelClient) Remap() error {
+	switch C.sysc_client_remap(c.state) {
+	case 0:
+		return nil
+	case -2:
+		return fmt.Errorf("no configure answered the second initial commit")
+	}
+	return fmt.Errorf("remap failed: %s", c.failure())
 }
 
 func (c *ToplevelClient) SetIdentity(title, appID string) error {

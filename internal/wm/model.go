@@ -681,6 +681,21 @@ func (m *Model) MapWindowToWorkspace(id, workspaceID uint64) bool {
 	return true
 }
 
+// PreviewWindow is the tile a window would get in a new column of a workspace,
+// whose own strip stays as it is. open applies what the window opens with.
+func (m *Model) PreviewWindow(workspaceID uint64, open func(strip *layout.Workspace, id uint64)) (layout.Placement, bool) {
+	out, _, workspace := m.workspaceLocation(workspaceID)
+	if workspace == nil {
+		return layout.Placement{}, false
+	}
+	scratch := &workspaceState{name: workspace.name, strip: layout.NewWorkspace(out.bounds, out.columnWidth, out.gap)}
+	m.applyWorkspaceLayout(out, scratch)
+	const id = 1
+	scratch.strip.AddWindow(id)
+	open(scratch.strip, id)
+	return scratch.strip.Placement(id)
+}
+
 // MapWindowNextTo places a new window on the workspace of a mapped one, as Niri
 // opens a dialog next to its parent. The active workspace and the focused output
 // stay as they are; focus only makes it that workspace's active window.
