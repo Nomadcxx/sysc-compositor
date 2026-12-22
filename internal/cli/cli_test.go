@@ -515,7 +515,7 @@ func TestUsageLeadsWithSyscCompositorAndNamesTheNiriAlias(t *testing.T) {
 			t.Fatalf("%s: exit %d, want 2 (usage)", name, code)
 		}
 		out := stderr.String()
-		if !strings.Contains(out, "usage: sysc-compositor [--session] [-c CONFIG] | sysc-compositor validate [-c CONFIG] | sysc-compositor msg [--json] REQUEST") {
+		if !strings.Contains(out, "usage: sysc-compositor [--session] [-c CONFIG] [-- COMMAND...] | sysc-compositor validate [-c CONFIG] | sysc-compositor msg [--json] REQUEST") {
 			t.Errorf("%s usage %q does not lead with sysc-compositor", name, out)
 		}
 		if !strings.Contains(out, "sysc-compositor touch-probe") {

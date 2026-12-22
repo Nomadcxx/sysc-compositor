@@ -25,37 +25,39 @@ import (
 
 // Server wraps the wlroots object graph behind the lifetime the binary needs.
 type Server struct {
-	c             *wlr.Compositor
-	cfg           *config.Config
-	configPath    string
-	configSearch  config.Path
-	configSources []string
-	configWatcher *config.Watcher
-	sessionDBus   *session.DBus
-	powerKeyLock  *os.File
-	screenSaver   *session.ScreenSaver
-	keyMonitor    *session.KeyboardMonitor
-	announcer     sessionAnnouncer
-	a11yWorkspace uint64
-	portal        *session.Portal
-	satellite     *x11.Satellite
-	localeXKB     *config.Keyboard
-	watchStop     chan struct{}
-	watchStart    sync.Once
-	watchClose    sync.Once
-	watchWG       sync.WaitGroup
-	reloadMu      sync.Mutex
-	reloadWG      sync.WaitGroup
-	reloadSeq     uint64
-	retryRoot     string
-	destroying    bool
-	ctl           *control.Server
-	ctlPath       string
-	niri          *unixsock.Listener
-	state         *niriState
-	events        *eventHub
-	spawn         spawner
-	stopping      chan struct{}
+	c          *wlr.Compositor
+	cfg        *config.Config
+	configPath string
+	// startupCommand is the command line's own; it runs before the config's.
+	startupCommand []string
+	configSearch   config.Path
+	configSources  []string
+	configWatcher  *config.Watcher
+	sessionDBus    *session.DBus
+	powerKeyLock   *os.File
+	screenSaver    *session.ScreenSaver
+	keyMonitor     *session.KeyboardMonitor
+	announcer      sessionAnnouncer
+	a11yWorkspace  uint64
+	portal         *session.Portal
+	satellite      *x11.Satellite
+	localeXKB      *config.Keyboard
+	watchStop      chan struct{}
+	watchStart     sync.Once
+	watchClose     sync.Once
+	watchWG        sync.WaitGroup
+	reloadMu       sync.Mutex
+	reloadWG       sync.WaitGroup
+	reloadSeq      uint64
+	retryRoot      string
+	destroying     bool
+	ctl            *control.Server
+	ctlPath        string
+	niri           *unixsock.Listener
+	state          *niriState
+	events         *eventHub
+	spawn          spawner
+	stopping       chan struct{}
 }
 
 // New builds the compositor from load (a nil config is niri's defaults),
@@ -576,6 +578,9 @@ func (s *Server) Run() error {
 		go s.niri.Serve(h.serve)
 	}
 	s.startConfigWatcher()
+	if len(s.startupCommand) > 0 {
+		s.startup(s.spawn.spawn(s.startupCommand, ""))
+	}
 	// Niri runs spawn-at-startup, then spawn-sh-at-startup (src/main.rs).
 	for _, argv := range s.cfg.SpawnAtStartup {
 		s.startup(s.spawn.spawn(argv, ""))
@@ -591,6 +596,9 @@ func (s *Server) startup(err error) {
 		os.Stderr.WriteString("sysc-compositor: spawn at startup: " + err.Error() + "\n")
 	}
 }
+
+// SetStartupCommand sets a command to run once Run starts. Call it before Run.
+func (s *Server) SetStartupCommand(argv []string) { s.startupCommand = argv }
 
 // Terminate is the only method safe to call off the compositor thread.
 func (s *Server) Terminate() { s.c.Terminate() }
