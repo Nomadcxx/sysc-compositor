@@ -102,6 +102,7 @@ type Model struct {
 	windows             map[uint64]windowState
 	overview            overviewState
 	workspaceGesture    *workspaceGesture
+	viewGesture         *viewGesture
 	windowDrag          *WindowDrag
 	resizedWindows      map[uint64]windowSize
 	floatingWindows     map[uint64]layout.Bounds

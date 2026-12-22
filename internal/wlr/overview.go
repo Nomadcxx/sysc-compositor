@@ -538,6 +538,7 @@ func (c *Compositor) syncOverviewScene() {
 	if bool(c.overviewTree.node.enabled) || c.model.OverviewProgress() > 0 {
 		defer c.damageCaptureSources()
 	}
+	defer c.syncOverviewDrag()
 	r := c.takeOverviewScene()
 	defer r.finish()
 	progress := c.model.OverviewProgress()
@@ -708,7 +709,7 @@ func (c *Compositor) syncOverviewScene() {
 				continue
 			}
 			for _, window := range workspace.Windows {
-				if !window.Visible {
+				if !window.Visible || c.overviewDrag.holds(window.ID) {
 					continue
 				}
 				view := views[window.ID]
@@ -771,7 +772,14 @@ func (c *Compositor) overviewSelectAt(x, y float64) bool {
 		return false
 	}
 	output := c.outputNameAt(x, y)
-	if output == "" || !c.model.SelectOverviewAt(output, x, y, c.model.OverviewZoom(c.overviewConfig.Zoom)) {
+	return output != "" && c.overviewSelect(func() bool {
+		return c.model.SelectOverviewAt(output, x, y, c.model.OverviewZoom(c.overviewConfig.Zoom))
+	})
+}
+
+// overviewSelect shows the selection that closed the overview, if one did.
+func (c *Compositor) overviewSelect(selected func() bool) bool {
+	if !selected() {
 		return false
 	}
 	c.syncOverviewScene()

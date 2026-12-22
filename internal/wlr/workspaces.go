@@ -488,6 +488,8 @@ func (c *Compositor) layoutWorkspaceModel() {
 				c.cancelResizeAnimation(view)
 				c.setViewSceneEnabled(view, false)
 				c.setViewAppearanceEnabled(view, false)
+				// The overview draws a hidden workspace's windows from here.
+				c.setViewScenePosition(view, targetX, targetY)
 				if targetWidth > 0 && targetHeight > 0 {
 					c.requestWindowSize(view, targetWidth, targetHeight)
 				}
@@ -504,7 +506,12 @@ func (c *Compositor) layoutWorkspaceModel() {
 				} else if currentX, currentY := view.layoutPosition(); targetX != currentX && targetY == currentY {
 					kind = c.animationConfig.HorizontalViewMovement
 				}
-				if oldVisible && oldOutput == window.Output {
+				if window.WorkspaceID == c.model.ViewGestureWorkspace() && !window.Tile.Floating {
+					// The view stays under the pointer that drags it.
+					c.cancelAnimation(animationKey{owner: view.id, property: "x"})
+					c.cancelAnimation(animationKey{owner: view.id, property: "y"})
+					c.setViewScenePosition(view, targetX, targetY)
+				} else if oldVisible && oldOutput == window.Output {
 					c.animateViewPosition(view, targetX, targetY, kind, nil)
 				} else {
 					c.setViewScenePosition(view, targetX, targetY)

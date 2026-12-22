@@ -118,6 +118,7 @@ func (c *Compositor) pointerMotion(device *C.struct_wlr_input_device, timeMsec C
 	C.wlr_relative_pointer_manager_v1_send_relative_motion(c.relativePointer, c.seat,
 		C.uint64_t(timeMsec)*1000, C.double(dx), C.double(dy), C.double(udx), C.double(udy))
 	c.pointerActivity()
+	c.pan.move(dx, dy)
 	dx, dy = c.constrainDelta(dx, dy)
 	follow := c.mouseMayMoveFocus()
 	var before pointerTarget

@@ -165,6 +165,7 @@ type pointerGrab struct {
 	x, y             int
 	width, height    int
 	edges            uint32
+	floated          bool // the move made the window float, width by height
 }
 
 type pointerSwipeState struct {
@@ -207,6 +208,9 @@ type tiledWindowMoveState struct {
 	view    *toplevelView
 	button  uint32
 	started bool
+	// pansView makes a mostly horizontal drag scroll the workspace's view in
+	// place of moving the window: Niri's drag of a window by its title bar.
+	pansView bool
 }
 
 func (g pointerGrab) resizeOptions() layout.ResizeOptions {
@@ -219,6 +223,7 @@ func (g pointerGrab) resizeOptions() layout.ResizeOptions {
 }
 
 type toplevelView struct {
+	resizeClick     resizeClick
 	sizeRequest     resizeRequest
 	captureIdentity *captureIdentity
 	foreign         *foreignToplevel
@@ -864,6 +869,9 @@ func (c *Compositor) processCursorMotion(time C.uint32_t) {
 		c.showDefaultImage()
 		return
 	}
+	if c.movePan(uint32(time)) || c.moveOverviewDrag() {
+		return
+	}
 	c.updateHotCorner()
 	if drag := c.seat.drag; drag != nil && drag.grab_type == C.WLR_DRAG_GRAB_KEYBOARD_POINTER {
 		c.updateNativeDragFocus(time)
@@ -889,6 +897,9 @@ func (c *Compositor) processCursorMotion(time C.uint32_t) {
 		if c.tiledMove != nil && c.tiledMove.view == c.grabView && c.model != nil {
 			_, started := c.model.UpdateWindowDrag(float64(c.cursor.x), float64(c.cursor.y),
 				c.outputNameAt(float64(c.cursor.x), float64(c.cursor.y)))
+			if started && !c.tiledMove.started && c.panFromTitleBar(uint32(time)) {
+				return
+			}
 			if started {
 				c.tiledMove.started = true
 				geometry := c.pointerGrab.geometry(float64(c.cursor.x), float64(c.cursor.y))
@@ -1108,26 +1119,32 @@ func (c *Compositor) deliverPointerButton(source unsafe.Pointer, timeMsec C.uint
 	}
 
 	if !pressed {
+		if c.pan != nil && len(c.pressedPointerButtons) == 0 {
+			c.endPan(uint32(timeMsec))
+		}
+		if drag := c.overviewDrag; drag != nil && drag.button == button {
+			c.finishOverviewDrag()
+		} else if c.tiledMove != nil && c.tiledMove.button == button {
+			c.finishTiledWindowMove(true)
+		} else if c.pointerGrab != nil && (c.grabButton == 0 || c.grabButton == button) {
+			c.clearPointerGrab()
+		}
 		if c.consumedPointerButtons[button] {
 			delete(c.consumedPointerButtons, button)
-			if c.tiledMove != nil && c.tiledMove.button == button {
-				c.finishTiledWindowMove(true)
-			} else if c.grabButton == button {
-				c.clearPointerGrab()
-			}
 			C.wlr_seat_pointer_notify_frame(c.seat)
 			c.refocusPointer(timeMsec)
 			return
 		}
-		if c.pointerGrab != nil && (c.grabButton == 0 || c.grabButton == button) {
-			c.clearPointerGrab()
-		}
+	}
+	if pressed && (c.pan != nil || c.toggleMoveFloating(button) ||
+		button == uint32(C.BTN_MIDDLE) && c.modifierActive(c.modKey) && c.startModPan(uint32(timeMsec))) {
+		c.consumedPointerButtons[button] = true
+		C.wlr_seat_pointer_notify_frame(c.seat)
+		return
 	}
 	if pressed && c.overviewShown() && !c.pointerOnLayerSurface() {
 		c.consumedPointerButtons[button] = true
-		if button == uint32(C.BTN_LEFT) && !c.overviewSelectAt(float64(c.cursor.x), float64(c.cursor.y)) {
-			c.CloseOverview()
-		}
+		c.overviewPress(button, uint32(timeMsec))
 		C.wlr_seat_pointer_notify_frame(c.seat)
 		return
 	}
@@ -1144,12 +1161,12 @@ func (c *Compositor) deliverPointerButton(source unsafe.Pointer, timeMsec C.uint
 				edges = c.resizeEdgesAt(view)
 			}
 			if mode != grabNone && (mode != grabResize || edges != 0) {
-				if mode == grabMove && c.model != nil && !c.windowIsFloating(view.id) &&
-					c.model.BeginWindowDrag(view.id, float64(c.cursor.x), float64(c.cursor.y)) {
-					c.tiledMove = &tiledWindowMoveState{view: view, button: button}
+				if mode == grabResize && c.doubleResizeClick(view, edges) {
+					c.consumedPointerButtons[button] = true
+					return
 				}
-				if !c.startPointerGrab(view, mode, edges, button) {
-					c.cancelTiledWindowMove()
+				if mode == grabMove && !c.startWindowMove(view, button) ||
+					mode == grabResize && !c.startPointerGrab(view, mode, edges, button) {
 					return
 				}
 				c.focusView(view)
@@ -1610,11 +1627,17 @@ func (c *Compositor) startPointerGrab(view *toplevelView, mode pointerGrabMode,
 }
 
 func (c *Compositor) clearPointerGrab() {
+	c.endPan(uint32(nowMsec()))
+	c.cancelOverviewDrag()
 	wasGrabbed := c.pointerGrab != nil
 	if c.pointerGrab != nil && c.pointerGrab.mode == grabMove && c.grabView != nil &&
 		c.grabView.tree != nil && c.model != nil {
 		x, y := c.grabView.treePosition()
 		geometry := c.grabView.geometry()
+		if c.pointerGrab.floated {
+			// The client may not have drawn at its floating size yet.
+			geometry.w, geometry.h = c.pointerGrab.width, c.pointerGrab.height
+		}
 		c.model.SetFloatingGeometry(c.grabView.id, layout.Bounds{
 			X: x, Y: y, Width: geometry.w, Height: geometry.h,
 		})
@@ -1679,7 +1702,9 @@ func (c *Compositor) handleToplevelMove(view *toplevelView, data unsafe.Pointer)
 		!c.pressedPointerButtons[button] {
 		return
 	}
-	c.startPointerGrab(view, grabMove, 0, button)
+	if c.startWindowMove(view, button) && c.tiledMove != nil {
+		c.tiledMove.pansView = true
+	}
 }
 
 func (c *Compositor) handleToplevelResize(view *toplevelView, data unsafe.Pointer) {
@@ -1688,6 +1713,9 @@ func (c *Compositor) handleToplevelResize(view *toplevelView, data unsafe.Pointe
 	if event.toplevel != view.toplevel || !bool(C.wlr_seat_validate_pointer_grab_serial(
 		c.seat, view.toplevel.base.surface, event.serial)) || !pressed ||
 		!c.pressedPointerButtons[button] {
+		return
+	}
+	if c.doubleResizeClick(view, uint32(event.edges)) {
 		return
 	}
 	c.startPointerGrab(view, grabResize, uint32(event.edges), button)
@@ -2018,6 +2046,9 @@ func (c *Compositor) viewCenter(view *toplevelView) (float64, float64) {
 func (c *Compositor) releaseView(view *toplevelView) {
 	if c.grabView == view {
 		c.clearPointerGrab()
+	}
+	if c.overviewDrag != nil && c.overviewDrag.view == view {
+		c.cancelOverviewDrag()
 	}
 	wasFocused := c.focusedView == view
 	if wasFocused {

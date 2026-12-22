@@ -129,6 +129,7 @@ func (c *Compositor) pointerTarget() pointerTarget {
 // mouseMayMoveFocus reports whether focus-follows-mouse applies now.
 func (c *Compositor) mouseMayMoveFocus() bool {
 	return c.focusFollowsMouse != nil && c.model != nil && c.pointerGrab == nil && c.tiledMove == nil &&
+		c.pan == nil && c.overviewDrag == nil &&
 		len(c.pressedPointerButtons) == 0 && !bool(C.wlr_seat_pointer_has_grab(c.seat)) && !c.sessionLocked &&
 		!c.switcher.isOpen() && !c.exitDialog.open && c.shotUI == nil && c.pickWindow == nil && c.pickColor == nil
 }
