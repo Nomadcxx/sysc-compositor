@@ -1618,6 +1618,20 @@ func (w *Workspace) revealFocused() {
 	w.revealFocusedFrom(-1)
 }
 
+// ScrollToFocus is how far the view would scroll to focus a window, as a part
+// of the working area's width.
+func (w *Workspace) ScrollToFocus(id uint64) float64 {
+	column, _, ok := w.locationOf(id)
+	if !ok || column == w.focused || w.bounds.Width == 0 {
+		return 0
+	}
+	// Revealing a column only changes the view offset, which the copy owns.
+	after := *w
+	after.focused = column
+	after.revealFocusedFrom(w.focused)
+	return math.Abs(float64(after.viewOffset-w.viewOffset)) / float64(w.bounds.Width)
+}
+
 // revealFocusedFrom scrolls the view after a focus change away from the
 // previous column index (negative when focus did not move between columns).
 func (w *Workspace) revealFocusedFrom(previous int) {

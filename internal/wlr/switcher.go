@@ -427,6 +427,7 @@ func (c *Compositor) closeSwitcher(confirm bool) {
 	}
 	if target != nil {
 		c.focusView(target)
+		c.warpPointerToFocus(false)
 	} else {
 		c.updateKeyboardFocus()
 	}

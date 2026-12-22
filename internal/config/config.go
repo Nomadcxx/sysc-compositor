@@ -94,10 +94,21 @@ type Input struct {
 	Pointers
 	WorkspaceAutoBackAndForth bool
 	DisablePowerKeyHandling   bool
-	ModKey, ModKeyNested      string
-	Tablet                    Tablet
-	Touch                     Touch
+	// FocusFollowsMouse and WarpMouseToFocus are nil when they are off.
+	FocusFollowsMouse    *FocusFollowsMouse
+	WarpMouseToFocus     *WarpMouseToFocus
+	ModKey, ModKeyNested string
+	Tablet               Tablet
+	Touch                Touch
 }
+
+// FocusFollowsMouse is input.focus-follows-mouse. MaxScrollAmount is the part
+// of the working area the view may scroll to show the window, nil for any.
+type FocusFollowsMouse struct{ MaxScrollAmount *float64 }
+
+// WarpMouseToFocus is input.warp-mouse-to-focus. Mode is empty, "center-xy" or
+// "center-xy-always".
+type WarpMouseToFocus struct{ Mode string }
 
 // Tablet is input.tablet, Niri's niri-config/src/input.rs Tablet.
 type Tablet struct {
@@ -553,8 +564,11 @@ type InsertHint struct {
 }
 
 type Cursor struct {
-	Theme string
-	Size  int
+	Theme          string
+	Size           int
+	HideWhenTyping bool
+	// HideAfterInactive is nil when the pointer never hides by itself.
+	HideAfterInactive *time.Duration
 }
 
 type XwaylandSatellite struct {
@@ -875,7 +889,7 @@ func (c *Config) input(n *document.Node) error {
 			c.Input.DisablePowerKeyHandling = value
 			continue
 		case "focus-follows-mouse", "warp-mouse-to-focus":
-			if err := c.unappliedInput(child); err != nil {
+			if err := c.pointerFocus(child); err != nil {
 				return fmt.Errorf("%s: %w", name, err)
 			}
 			continue
@@ -963,30 +977,38 @@ func (c *Config) input(n *document.Node) error {
 	return nil
 }
 
-// unappliedInput checks an input setting the compositor does not apply yet
-// and says so.
-func (c *Config) unappliedInput(n *document.Node) error {
-	name := nodeName(n)
+// pointerFocus decodes focus-follows-mouse or warp-mouse-to-focus.
+func (c *Config) pointerFocus(n *document.Node) error {
 	if len(n.Arguments) != 0 || len(n.Children) != 0 {
 		return fmt.Errorf("takes properties only")
 	}
+	name := nodeName(n)
+	follow, warp := &FocusFollowsMouse{}, &WarpMouseToFocus{}
 	for key, property := range n.Properties {
 		value, _ := property.Value.(string)
 		switch {
 		case name == "focus-follows-mouse" && key == "max-scroll-amount":
-			percent, ok := strings.CutSuffix(value, "%")
-			if _, err := strconv.ParseFloat(percent, 64); !ok || err != nil {
+			text, ok := strings.CutSuffix(value, "%")
+			percent, err := strconv.ParseFloat(text, 64)
+			if !ok || err != nil {
 				return fmt.Errorf("max-scroll-amount must be a percentage such as \"10%%\"")
 			}
+			amount := percent / 100
+			follow.MaxScrollAmount = &amount
 		case name == "warp-mouse-to-focus" && key == "mode":
 			if value != "center-xy" && value != "center-xy-always" {
 				return fmt.Errorf("mode must be center-xy or center-xy-always")
 			}
+			warp.Mode = value
 		default:
 			return fmt.Errorf("unexpected property `%s`", key)
 		}
 	}
-	c.addWarning("input." + name)
+	if name == "focus-follows-mouse" {
+		c.Input.FocusFollowsMouse = follow
+	} else {
+		c.Input.WarpMouseToFocus = warp
+	}
 	return nil
 }
 
@@ -2002,14 +2024,14 @@ func (c *Config) cursor(n *document.Node) error {
 			if err != nil {
 				return fmt.Errorf("hide-when-typing: %w", err)
 			}
-			if on {
-				c.addWarning("cursor.hide-when-typing")
-			}
+			c.Cursor.HideWhenTyping = on
 		case "hide-after-inactive-ms":
-			if _, err := intArg(child, 0, math.MaxUint32); err != nil {
+			ms, err := intArg(child, 0, math.MaxUint32)
+			if err != nil {
 				return err
 			}
-			c.addWarning("cursor.hide-after-inactive-ms")
+			timeout := time.Duration(ms) * time.Millisecond
+			c.Cursor.HideAfterInactive = &timeout
 		default:
 			return fmt.Errorf("unexpected node `%s`", nodeName(child))
 		}

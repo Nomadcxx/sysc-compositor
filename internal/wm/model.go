@@ -820,6 +820,21 @@ func (m *Model) FocusWindow(id uint64) bool {
 	return false
 }
 
+// FocusFollowsMouseOn reports whether the pointer entering a window may focus
+// it, and how far its view would scroll for that. A window of a workspace that
+// a switch is leaving may not: it would cancel the switch.
+func (m *Model) FocusFollowsMouseOn(id uint64) (scroll float64, ok bool) {
+	state, known := m.windows[id]
+	if !known {
+		return 0, false
+	}
+	out, index, workspace := m.workspaceLocation(state.workspaceID)
+	if workspace == nil || out.active != index && !m.WorkspaceGestureActive() {
+		return 0, false
+	}
+	return workspace.strip.ScrollToFocus(id), true
+}
+
 // ResizeWindow retains a pointer-resized tile's geometry in its workspace.
 func (m *Model) ResizeWindow(id uint64, x, y, width, height int, options layout.ResizeOptions) bool {
 	state, ok := m.windows[id]

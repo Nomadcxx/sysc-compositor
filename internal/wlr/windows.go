@@ -447,6 +447,12 @@ func (c *Compositor) cancelPendingWindowFocus(view *toplevelView) {
 // FocusWindow focuses the mapped toplevel with id. Unknown or unmapped IDs are
 // harmless no-ops, as in Niri's window actions.
 func (c *Compositor) FocusWindow(id uint64) bool {
+	defer c.warpAfter("focus-window")()
+	return c.focusWindowID(id)
+}
+
+// focusWindowID leaves the pointer where it is, for a click.
+func (c *Compositor) focusWindowID(id uint64) bool {
 	for _, view := range c.views {
 		if view.id == id && view.mapped && bool(view.toplevel.base.surface.mapped) {
 			c.focusView(view)

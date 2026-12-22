@@ -310,6 +310,7 @@ func (s *Server) Run() error {
 			stream: func(conn net.Conn) { s.state.serveEventStream(s.events, conn) },
 			postAction: func(action ipc.Action, workspaceID uint64) error {
 				return s.c.Post(func() {
+					defer s.c.WarpAfterAction(action.Name)()
 					index := 0
 					if action.Index != nil {
 						index = int(min(*action.Index, math.MaxInt32))

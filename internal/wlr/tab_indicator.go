@@ -218,7 +218,7 @@ func (c *Compositor) tabIndicatorButton(x, y float64) bool {
 	point := image.Pt(int(math.Floor(x)), int(math.Floor(y)))
 	for _, hit := range c.tabIndicatorHits {
 		if point.In(hit.rect) {
-			c.FocusWindow(hit.id)
+			c.focusWindowID(hit.id)
 			return true
 		}
 	}
