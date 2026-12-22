@@ -77,10 +77,51 @@ func (c *Compositor) applyPointerSettings(device *C.struct_wlr_input_device) {
 		cfg = c.pointers.Trackball
 	}
 	for _, setting := range planPointerSettings(kind, cfg, caps) {
-		status := applyLibinputSetting(handle, setting)
-		if status != C.LIBINPUT_CONFIG_STATUS_SUCCESS && status != C.LIBINPUT_CONFIG_STATUS_UNSUPPORTED {
-			log.Printf("sysc-compositor: input %s: %s: libinput status %d", C.GoString(C.libinput_device_get_sysname(handle)), setting.Name, status)
+		logLibinputStatus(handle, setting.Name, applyLibinputSetting(handle, setting))
+	}
+}
+
+// applyTabletSettings sets what input.tablet asks of the device itself. A tablet
+// can also be a pointer on the same handle, so this runs after
+// applyPointerSettings and its left-handed setting wins, as in Niri.
+func (c *Compositor) applyTabletSettings(device *C.struct_wlr_input_device) {
+	handle := pointerLibinput(unsafe.Pointer(device))
+	if handle == nil {
+		return
+	}
+	setCalibration(handle, c.tabletConfig.CalibrationMatrix)
+	var left C.int
+	if c.tabletConfig.LeftHanded {
+		left = 1
+	}
+	logLibinputStatus(handle, "left_handed_set", C.libinput_device_config_left_handed_set(handle, left))
+}
+
+func (c *Compositor) applyTouchSettings(device *C.struct_wlr_input_device) {
+	if handle := pointerLibinput(unsafe.Pointer(device)); handle != nil {
+		setCalibration(handle, c.touchConfig.CalibrationMatrix)
+	}
+}
+
+// setCalibration gives the device a matrix, or its default one for nil.
+func setCalibration(handle *C.struct_libinput_device, matrix *config.CalibrationMatrix) {
+	if C.libinput_device_config_calibration_has_matrix(handle) == 0 {
+		return
+	}
+	var values [6]C.float
+	if matrix == nil {
+		C.libinput_device_config_calibration_get_default_matrix(handle, &values[0])
+	} else {
+		for i, value := range matrix {
+			values[i] = C.float(value)
 		}
+	}
+	logLibinputStatus(handle, "calibration_set_matrix", C.libinput_device_config_calibration_set_matrix(handle, &values[0]))
+}
+
+func logLibinputStatus(handle *C.struct_libinput_device, setting string, status C.enum_libinput_config_status) {
+	if status != C.LIBINPUT_CONFIG_STATUS_SUCCESS && status != C.LIBINPUT_CONFIG_STATUS_UNSUPPORTED {
+		log.Printf("sysc-compositor: input %s: %s: libinput status %d", C.GoString(C.libinput_device_get_sysname(handle)), setting, status)
 	}
 }
 

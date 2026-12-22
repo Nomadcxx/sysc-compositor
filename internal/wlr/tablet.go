@@ -492,6 +492,9 @@ func (c *Compositor) padFocus(pad *tabletPad, t *tablet, surface *C.struct_wlr_s
 // tool's stroke and proximity, as libinput's disabled send-events mode does.
 func (c *Compositor) setTabletConfig(cfg config.Tablet) {
 	c.tabletConfig = cfg
+	for _, t := range c.tablets {
+		c.applyTabletSettings(t.device)
+	}
 	if !cfg.Off {
 		return
 	}

@@ -1575,9 +1575,7 @@ binds {
 	}
 }
 
-// TestParseTablet decodes Niri's input.tablet section. Output mapping and
-// off apply; left-handed and calibration-matrix are libinput device settings
-// that no device class applies yet, so they are reported unapplied.
+// TestParseTablet decodes Niri's input.tablet section.
 func TestParseTablet(t *testing.T) {
 	cfg, err := Parse("tablet.kdl", []byte(`
 input {
@@ -1593,13 +1591,19 @@ input {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (Tablet{Off: true, MapToOutput: "eDP-1", MapToFocusedOutput: true}); cfg.Input.Tablet != want {
+	matrix := &CalibrationMatrix{1, 2, 3, 4, 5, 6}
+	if want := (Tablet{Off: true, MapToOutput: "eDP-1", MapToFocusedOutput: true, LeftHanded: true, CalibrationMatrix: matrix}); !reflect.DeepEqual(cfg.Input.Tablet, want) {
 		t.Errorf("tablet = %+v, want %+v", cfg.Input.Tablet, want)
 	}
-	for _, warning := range []string{"input.tablet.left-handed", "input.tablet.calibration-matrix"} {
-		if !slices.Contains(cfg.Warnings, warning) {
-			t.Errorf("%s not reported unapplied: %v", warning, cfg.Warnings)
-		}
+	if len(cfg.Warnings) != 0 {
+		t.Errorf("warnings = %v, want none", cfg.Warnings)
+	}
+	short, err := Parse("short.kdl", []byte("input { tablet { calibration-matrix 1 0 0; }; }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if short.Input.Tablet.CalibrationMatrix != nil || !slices.Contains(short.Warnings, "input.tablet.calibration-matrix") {
+		t.Errorf("a three-number matrix = %v, warnings %v, want none and a warning", short.Input.Tablet.CalibrationMatrix, short.Warnings)
 	}
 	plain, err := Parse("plain.kdl", []byte("input { tablet { map-to-output \"HDMI-A-1\"; }; }\n"))
 	if err != nil {
@@ -1620,9 +1624,7 @@ input {
 	}
 }
 
-// TestParseTouch decodes Niri's input.touch section. off and map-to-output
-// apply; calibration-matrix is a libinput device setting that no device class
-// applies yet, so it is reported unapplied.
+// TestParseTouch decodes Niri's input.touch section.
 func TestParseTouch(t *testing.T) {
 	cfg, err := Parse("touch.kdl", []byte(`
 input {
@@ -1636,11 +1638,12 @@ input {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (Touch{Off: true, MapToOutput: "eDP-1"}); cfg.Input.Touch != want {
+	matrix := &CalibrationMatrix{1, 2, 3, 4, 5, 6}
+	if want := (Touch{Off: true, MapToOutput: "eDP-1", CalibrationMatrix: matrix}); !reflect.DeepEqual(cfg.Input.Touch, want) {
 		t.Errorf("touch = %+v, want %+v", cfg.Input.Touch, want)
 	}
-	if !slices.Contains(cfg.Warnings, "input.touch.calibration-matrix") {
-		t.Errorf("input.touch.calibration-matrix not reported unapplied: %v", cfg.Warnings)
+	if len(cfg.Warnings) != 0 {
+		t.Errorf("warnings = %v, want none", cfg.Warnings)
 	}
 	plain, err := Parse("plain.kdl", []byte("input { touch { map-to-output \"HDMI-A-1\"; }; }\n"))
 	if err != nil {

@@ -116,13 +116,20 @@ type Tablet struct {
 	Off                bool
 	MapToOutput        string
 	MapToFocusedOutput bool
+	LeftHanded         bool
+	CalibrationMatrix  *CalibrationMatrix
 }
+
+// CalibrationMatrix is the first two rows of the 3x3 matrix libinput applies
+// to a device's positions. A nil one is the device's default.
+type CalibrationMatrix [6]float32
 
 // Touch is input.touch, Niri's niri-config/src/input.rs Touch. Niri has no
 // map-to-focused-output for touch: a touchscreen is bound to one output.
 type Touch struct {
-	Off         bool
-	MapToOutput string
+	Off               bool
+	MapToOutput       string
+	CalibrationMatrix *CalibrationMatrix
 }
 
 type SwitchEvents struct {
@@ -1073,9 +1080,32 @@ func (c *Config) clipboard(n *document.Node) error {
 	return nil
 }
 
-// tablet decodes input.tablet. left-handed and calibration-matrix are
-// libinput device settings, which no device class applies yet; Niri ignores
-// a matrix that is not six numbers.
+// calibrationMatrix reads a calibration-matrix. As in Niri one that is not six
+// numbers long is ignored; here it is also warned about.
+func (c *Config) calibrationMatrix(n *document.Node, prefix string) (*CalibrationMatrix, error) {
+	if err := argumentsOnly(n); err != nil {
+		return nil, err
+	}
+	var values []float32
+	for _, arg := range n.Arguments {
+		switch value := arg.Value.(type) {
+		case int64:
+			values = append(values, float32(value))
+		case float64:
+			values = append(values, float32(value))
+		default:
+			return nil, fmt.Errorf("argument %v is not a number", arg.Value)
+		}
+	}
+	if len(values) != len(CalibrationMatrix{}) {
+		c.addWarning(prefix + "calibration-matrix")
+		return nil, nil
+	}
+	matrix := CalibrationMatrix(values)
+	return &matrix, nil
+}
+
+// tablet decodes input.tablet.
 func (c *Config) tablet(n *document.Node) error {
 	if err := childrenOnly(n); err != nil {
 		return err
@@ -1093,7 +1123,7 @@ func (c *Config) tablet(n *document.Node) error {
 			case "map-to-focused-output":
 				c.Input.Tablet.MapToFocusedOutput = true
 			default:
-				c.addWarning("input.tablet." + name)
+				c.Input.Tablet.LeftHanded = true
 			}
 		case "map-to-output":
 			var value []string
@@ -1101,19 +1131,7 @@ func (c *Config) tablet(n *document.Node) error {
 				c.Input.Tablet.MapToOutput = value[0]
 			}
 		case "calibration-matrix":
-			if err = argumentsOnly(child); err != nil {
-				break
-			}
-			for _, arg := range child.Arguments {
-				switch arg.Value.(type) {
-				case int64, float64:
-				default:
-					err = fmt.Errorf("calibration-matrix: argument %v is not a number", arg.Value)
-				}
-			}
-			if err == nil {
-				c.addWarning("input.tablet." + name)
-			}
+			c.Input.Tablet.CalibrationMatrix, err = c.calibrationMatrix(child, "input.tablet.")
 		default:
 			err = fmt.Errorf("unknown node `%s`", name)
 		}
@@ -1124,8 +1142,7 @@ func (c *Config) tablet(n *document.Node) error {
 	return nil
 }
 
-// touch decodes input.touch. calibration-matrix is a libinput device
-// setting, which no device class applies yet.
+// touch decodes input.touch.
 func (c *Config) touch(n *document.Node) error {
 	if err := childrenOnly(n); err != nil {
 		return err
@@ -1143,19 +1160,7 @@ func (c *Config) touch(n *document.Node) error {
 				c.Input.Touch.MapToOutput = value[0]
 			}
 		case "calibration-matrix":
-			if err = argumentsOnly(child); err != nil {
-				break
-			}
-			for _, arg := range child.Arguments {
-				switch arg.Value.(type) {
-				case int64, float64:
-				default:
-					err = fmt.Errorf("calibration-matrix: argument %v is not a number", arg.Value)
-				}
-			}
-			if err == nil {
-				c.addWarning("input.touch." + name)
-			}
+			c.Input.Touch.CalibrationMatrix, err = c.calibrationMatrix(child, "input.touch.")
 		default:
 			err = fmt.Errorf("unknown node `%s`", name)
 		}
