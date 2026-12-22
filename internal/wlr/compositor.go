@@ -42,6 +42,8 @@ package wlr
 #include <wlr/types/wlr_tablet_v2.h>
 #include <wlr/types/wlr_tearing_control_v1.h>
 #include <wlr/types/wlr_viewporter.h>
+#include <wlr/types/wlr_xdg_foreign_registry.h>
+#include <wlr/types/wlr_xdg_foreign_v2.h>
 #include <wlr/types/wlr_xdg_output_v1.h>
 #include <wlr/types/wlr_xdg_activation_v1.h>
 #include <wlr/types/wlr_xdg_shell.h>
@@ -74,6 +76,13 @@ static bool sysc_backend_is_nested(struct wlr_backend *backend) {
 	bool nested = false;
 	sysc_backend_find_wayland(backend, &nested);
 	return nested;
+}
+
+// xdg-foreign parents a window to another client's, as portal dialogs need.
+// wlroots keeps the registry until the display goes.
+static bool sysc_xdg_foreign_create(struct wl_display *display) {
+	struct wlr_xdg_foreign_registry *registry = wlr_xdg_foreign_registry_create(display);
+	return registry != NULL && wlr_xdg_foreign_v2_create(display, registry) != NULL;
 }
 
 // The scene sends each surface its output's fractional scale itself
@@ -151,6 +160,7 @@ type Compositor struct {
 	knownOutputs               map[string]config.OutputName
 	applyingOutputConfigs      bool
 	display                    *C.struct_wl_display
+	globalFilter               unsafe.Pointer // struct sysc_global_filter
 	backend                    *C.struct_wlr_backend
 	session                    *C.struct_wlr_session
 	renderer                   *C.struct_wlr_renderer
@@ -443,6 +453,8 @@ type Options struct {
 	Pointers                  config.Pointers
 	Touch                     config.Touch
 	PreferNoCSD               bool
+	// DisablePrimarySelection hides the primary selection from new clients.
+	DisablePrimarySelection bool
 	// Outputs are the config's output sections; the first match wins.
 	Outputs []config.OutputConfig
 	// ScreenshotPath is the screenshot-path pattern, nil for clipboard only.
@@ -620,6 +632,9 @@ func NewWith(opts Options) (*Compositor, error) {
 
 	C.wlr_subcompositor_create(c.display)
 	C.wlr_data_device_manager_create(c.display)
+	if err := c.createClientGlobals(opts.DisablePrimarySelection); err != nil {
+		return nil, err
+	}
 	if c.pointerGestures = C.wlr_pointer_gestures_v1_create(c.display); c.pointerGestures == nil {
 		return nil, errors.New("wlr_pointer_gestures_v1_create failed")
 	}
@@ -635,6 +650,9 @@ func NewWith(opts Options) (*Compositor, error) {
 	}
 	if err := c.createDecorationManager(opts.PreferNoCSD); err != nil {
 		return nil, err
+	}
+	if !bool(C.sysc_xdg_foreign_create(c.display)) {
+		return nil, errors.New("wlr_xdg_foreign_v2_create failed")
 	}
 	if c.xdgActivation = C.wlr_xdg_activation_v1_create(c.display); c.xdgActivation == nil {
 		return nil, errors.New("wlr_xdg_activation_v1_create failed")
@@ -865,6 +883,7 @@ func (c *Compositor) Reconfigure(opts Options) error {
 	}
 	c.layerRules = slices.Clone(opts.LayerRules)
 	c.preferNoCSD = opts.PreferNoCSD
+	c.setPrimarySelectionDisabled(opts.DisablePrimarySelection)
 	c.reconfigureCursor(opts.CursorTheme, opts.CursorSize)
 	c.hotCornerTracker = wm.HotCornerTracker{}
 	if c.dndScroll != nil {
@@ -1080,6 +1099,7 @@ func (c *Compositor) Destroy() {
 		C.wl_display_destroy(c.display)
 		c.display = nil
 	}
+	c.destroyGlobalFilter()
 	c.destroyBackgroundEffectProtocol()
 	if c.foreign != nil {
 		c.foreign.handle.Delete()
