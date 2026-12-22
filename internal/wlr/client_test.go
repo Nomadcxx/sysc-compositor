@@ -179,10 +179,9 @@ func TestNiriGlobalsAdvertised(t *testing.T) {
 	c := newNestedWith(t, Options{PreferNoCSD: true})
 	globals, _ := advertised(runClient(t, c, []string{"wayland-info"}, nil, nil))
 	gaps := map[string]string{
-		"ext_workspace_manager_v1": "sysc-2463",
-		"mutter_x11_interop":       "sysc-2474",
-		"wl_drm":                   "sysc-2474",
-		"wp_drm_lease_device_v1":   "sysc-2474",
+		"mutter_x11_interop":     "sysc-2474",
+		"wl_drm":                 "sysc-2474",
+		"wp_drm_lease_device_v1": "sysc-2474",
 	}
 	for _, iface := range []string{
 		"ext_background_effect_manager_v1", "ext_data_control_manager_v1",
