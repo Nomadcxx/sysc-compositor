@@ -6,6 +6,9 @@ import (
 	"slices"
 )
 
+// WorkingWidth is the width of the area the columns are laid out in.
+func (w *Workspace) WorkingWidth() int { return w.bounds.Width }
+
 // ViewOffset is how far the view is scrolled into the strip, in pixels.
 func (w *Workspace) ViewOffset() int { return w.viewOffset }
 

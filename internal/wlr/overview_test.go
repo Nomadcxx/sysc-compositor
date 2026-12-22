@@ -610,9 +610,12 @@ func TestPointerGesturesAndHotCornerDriveOverviewOnCompositorThread(t *testing.T
 		pointer.moveTo(float64(bounds.X+bounds.Width/2), float64(bounds.Y+bounds.Height/2))
 		pointer.swipeBegin(3)
 		pointer.swipeUpdate(3, 16, 0)
-		pointer.swipeEnd(false)
-		if got := windowPlacementX(c.model.Snapshot().Windows, 1); got == beforeX {
+		if got := windowPlacementX(c.model.Snapshot().Windows, 1); got == beforeX || c.model.ViewGestureWorkspace() != before {
 			t.Error("three-finger horizontal swipe did not scroll the active workspace")
+		}
+		pointer.swipeEnd(false)
+		if c.model.ViewGestureWorkspace() != 0 {
+			t.Error("lifting the fingers did not let go of the view")
 		}
 		// Past half of Niri's 300 px a workspace, so the release switches.
 		pointer.swipeBegin(3)
@@ -1174,9 +1177,12 @@ func TestOverviewTouchpadScrollSwipes(t *testing.T) {
 			startX := windowPlacementX(c.model.Snapshot().Windows, 1003)
 			pointer.fingerScrollAt(1000, true, -10)
 			pointer.fingerScrollAt(1010, true, -10)
-			pointer.fingerScrollAt(1020, true, 0)
 			if windowPlacementX(c.model.Snapshot().Windows, 1003) == startX || focusedWorkspaceID(c) != first {
 				t.Error("a horizontal touchpad scroll did not move the hovered row's view, or switched the workspace")
+			}
+			pointer.fingerScrollAt(1020, true, 0)
+			if c.model.ViewGestureWorkspace() != 0 || focusedWorkspaceID(c) != first {
+				t.Error("the scroll stop did not let go of the view, or switched the workspace")
 			}
 
 			pointer.fingerScrollAt(1100, false, 10)

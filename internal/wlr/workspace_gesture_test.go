@@ -134,6 +134,41 @@ func TestWorkspaceSwipeFollowsTheFingers(t *testing.T) {
 	})
 }
 
+// TestViewSwipeFollowsTheFingersAndSnaps: a horizontal three-finger swipe moves
+// the view by its share of the working area, then settles on a column and
+// focuses it.
+func TestViewSwipeFollowsTheFingersAndSnaps(t *testing.T) {
+	c := newNestedWith(t, Options{Animations: config.Animations{Off: true}})
+	runTouchClients(t, c, 2, func(_ []*testclient.ToplevelClient, views []*toplevelView) {
+		onCompositor(t, c, func() {
+			first, last := views[0], views[1]
+			for _, view := range views {
+				c.FocusWindow(view.id)
+				c.model.MaximizeColumnFor(view.id)
+			}
+			c.applyWorkspaceModel()
+			rest := func(view *toplevelView) int { return windowPlacementX(c.model.Snapshot().Windows, view.id) }
+			start, step := rest(last), rest(last)-rest(first)
+			pointer := c.addFakePointer()
+			defer pointer.remove()
+			pointer.moveTo(c.viewCenter(last))
+
+			// Three quarters of the working area back, held still before the fingers lift.
+			pointer.swipeBeginAt(1000, 3)
+			pointer.swipeUpdateAt(1010, 3, -900, 0)
+			moved := rest(last) - start
+			if moved <= step/2 || moved >= step || c.focusedView != last {
+				t.Errorf("mid-swipe the view moved by %d of %d, last window focused %v", moved, step, c.focusedView == last)
+			}
+			pointer.swipeEndAt(3000, false)
+			if got := rest(last) - start; got != step || c.focusedView != first {
+				t.Errorf("the released view moved by %d, want %d, with the first window focused (%v)",
+					got, step, c.focusedView == first)
+			}
+		})
+	})
+}
+
 func TestDndWorkspaceSwitchDwellsAndStopsOnDrop(t *testing.T) {
 	cfg, err := config.Parse("dnd.kdl", []byte(`gestures { dnd-edge-workspace-switch { trigger-height 50; delay-ms 20; max-speed 150000; }; }`))
 	if err != nil {
