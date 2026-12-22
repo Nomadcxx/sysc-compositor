@@ -21,11 +21,17 @@ func TestInitialConfigureCarriesTheTileSize(t *testing.T) {
 			return
 		}
 		defer client.Close()
+		// Unmapping discards the app ID, so the view is looked up only once.
+		var view *toplevelView
+		onCompositor(t, c, func() { view = c.viewByAppID("first.configure") })
+		if view == nil {
+			t.Error("the client has no view")
+			return
+		}
 		check := func(step string) {
 			t.Helper()
 			width, height := client.FirstConfigure()
 			onCompositor(t, c, func() {
-				view := c.viewByAppID("first.configure")
 				window, ok := findWindowSnapshot(c.WorkspaceSnapshot().Windows, view.id)
 				if !ok {
 					t.Errorf("%s: the window is not mapped", step)
