@@ -567,37 +567,12 @@ func (c *Compositor) syncWorkspaceWindowSizeHints(view *toplevelView) bool {
 	return c.model.SetWindowSizeHints(view.id, minWidth, maxWidth, minHeight, maxHeight)
 }
 
-// windowSizeHints amends the client's size hints with the window rule's
-// limits, the way Niri's min-width, max-width, min-height and max-height do:
-// a rule can only raise the client's minimum and lower the client's maximum,
-// and it gives a window without a maximum the rule's maximum.
+// windowSizeHints is the client's size limits with the window rule's applied,
+// for the window's tile.
 func (c *Compositor) windowSizeHints(view *toplevelView) (int, int, int, int) {
 	current := view.toplevel.current
-	minWidth, maxWidth := int(current.min_width), int(current.max_width)
-	minHeight, maxHeight := int(current.min_height), int(current.max_height)
-	appearance := view.appearance
-	if appearance.MinWidth != nil {
-		minWidth = max(minWidth, *appearance.MinWidth)
-	}
-	if appearance.MinHeight != nil {
-		minHeight = max(minHeight, *appearance.MinHeight)
-	}
-	if appearance.MaxWidth != nil {
-		switch {
-		case maxWidth == 0:
-			maxWidth = *appearance.MaxWidth
-		case *appearance.MaxWidth > 0:
-			maxWidth = min(maxWidth, *appearance.MaxWidth)
-		}
-	}
-	if appearance.MaxHeight != nil {
-		switch {
-		case maxHeight == 0:
-			maxHeight = *appearance.MaxHeight
-		case *appearance.MaxHeight > 0:
-			maxHeight = min(maxHeight, *appearance.MaxHeight)
-		}
-	}
+	minWidth, maxWidth, minHeight, maxHeight := view.appearance.LimitSize(
+		int(current.min_width), int(current.max_width), int(current.min_height), int(current.max_height))
 	// The tile holds the border on each side, as Niri's tile min and max
 	// sizes do; an unbounded maximum stays unbounded.
 	if border := view.borderWidth(); border > 0 && !view.floating {

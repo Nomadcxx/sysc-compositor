@@ -128,9 +128,13 @@ func (c *Compositor) notifyWindowStateChanged() {
 	c.notifyStateChanged()
 }
 
-func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen bool) {
+// mapWindowWithRules places a new window where its rules, its fullscreen
+// request or its parent put it. It reports whether the window takes the focus
+// when neither a rule nor an activation token decides: a dialog does only when
+// its parent has it.
+func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen bool) bool {
 	if c.model == nil || view == nil || view.toplevel == nil {
-		return
+		return true
 	}
 	// The window is not on screen yet, so the rules are matched against the
 	// state of an unmapped window, the way Niri does.
@@ -141,35 +145,66 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 	c.syncTiledState(view)
 	// The workspace's part joins when the model places the window.
 	c.resolveViewDecorations(view, nil)
-	output := c.model.Snapshot().FocusedOutput
-	if output == "" {
-		output = c.FocusedOutputName()
-	}
-	requestedOutput := ""
-	if toplevelOutput := view.toplevel.requested.fullscreen_output; clientFullscreen && toplevelOutput != nil {
-		name := C.GoString(toplevelOutput.name)
-		if c.hasWorkspaceOutput(name) {
-			requestedOutput = name
-		}
-	}
-	mapped := false
+	snapshot := c.model.Snapshot()
+	// output is the one a rule or the client asked for, if any.
+	workspaceID, output := uint64(0), ""
 	if result.OpenOnWorkspace != nil {
-		if workspaceID, ok := c.model.WorkspaceIDByName(*result.OpenOnWorkspace); ok {
-			mapped = c.model.MapWindowToWorkspace(view.id, workspaceID)
+		workspaceID, _ = c.model.WorkspaceIDByName(*result.OpenOnWorkspace)
+	}
+	if workspaceID != 0 {
+		for _, workspace := range snapshot.Workspaces {
+			if workspace.ID == workspaceID {
+				output = workspace.Output
+			}
 		}
+	} else if result.OpenOnOutput != nil {
+		output = *result.OpenOnOutput
+	} else if requested := view.toplevel.requested.fullscreen_output; clientFullscreen && requested != nil {
+		if name := C.GoString(requested.name); c.hasWorkspaceOutput(name) {
+			output = name
+		}
+	}
+	takesFocus, mapped := true, false
+	parent := c.mappedParent(view)
+	if parent != nil {
+		parentActive := false
+		for _, window := range snapshot.Windows {
+			if window.ID != parent.id {
+				continue
+			}
+			if output != "" && output != window.Output {
+				parent = nil
+				break
+			}
+			for _, workspace := range snapshot.Workspaces {
+				if workspace.ID == window.WorkspaceID {
+					parentActive = workspace.ActiveWindowID != nil && *workspace.ActiveWindowID == window.ID
+					takesFocus = parentActive && workspace.IsFocused
+				}
+			}
+			break
+		}
+		if parent != nil {
+			mapped = c.model.MapWindowNextTo(view.id, parent.id, c.opensFocused(view, parentActive))
+		}
+	}
+	if !mapped && workspaceID != 0 {
+		mapped = c.model.MapWindowToWorkspace(view.id, workspaceID)
 	}
 	if !mapped {
-		if result.OpenOnOutput != nil {
-			output = *result.OpenOnOutput
-		} else if requestedOutput != "" {
-			output = requestedOutput
+		if output == "" {
+			output = snapshot.FocusedOutput
+		}
+		if output == "" {
+			output = c.FocusedOutputName()
 		}
 		c.model.MapWindow(view.id, output)
 	}
 	// Niri's new floating window keeps the size it chose (new_window_size)
-	// and opens centred in the working area (add_tile_at).
+	// and opens centred over its parent or in the working area (add_tile_at).
 	openedFloating := false
-	if result.OpenFloating != nil && *result.OpenFloating {
+	if result.OpensFloating(view.toplevel.parent != nil,
+		int(view.toplevel.current.min_height), int(view.toplevel.current.max_height)) {
 		geometry := view.geometry()
 		openedFloating = c.model.SetWindowFloating(view.id, true, layout.Bounds{Width: geometry.w, Height: geometry.h})
 	}
@@ -208,7 +243,10 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 			break
 		}
 	}
-	if openedFloating && result.DefaultFloatingPosition == nil {
+	overParent := openedFloating && parent != nil
+	if overParent {
+		c.model.CenterWindowOver(view.id, parent.id)
+	} else if openedFloating && result.DefaultFloatingPosition == nil {
 		c.model.CenterWindowFor(view.id)
 	}
 	// The maximized rules come after the default sizes, so that a maximized
@@ -224,13 +262,25 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 			c.model.SetColumnDisplayFor(view.id, display)
 		}
 	}
-	if result.DefaultFloatingPosition != nil {
+	if result.DefaultFloatingPosition != nil && !overParent {
 		c.model.SetFloatingPositionFor(view.id, layout.FloatingPosition{
 			X:          result.DefaultFloatingPosition.X,
 			Y:          result.DefaultFloatingPosition.Y,
 			RelativeTo: layout.RelativeTo(result.DefaultFloatingPosition.RelativeTo),
 		})
 	}
+	return takesFocus
+}
+
+// mappedParent is the mapped window a dialog belongs to, or nil.
+func (c *Compositor) mappedParent(view *toplevelView) *toplevelView {
+	if view.toplevel.parent == nil {
+		return nil
+	}
+	if parent := c.views[unsafe.Pointer(view.toplevel.parent)]; parent != nil && parent.mapped {
+		return parent
+	}
+	return nil
 }
 
 // columnDisplay maps the config's column display name to the layout's.
@@ -305,19 +355,14 @@ func (c *Compositor) keyboardFocusedView() *toplevelView {
 	return c.viewForSurface(c.seat.keyboard_state.focused_surface)
 }
 
-// opensFocused reports whether a newly mapped window takes the focus. A rule
-// with open-focused false leaves the focus where it is.
-func (c *Compositor) opensFocused(view *toplevelView) bool {
-	if view == nil {
-		return true
-	}
+// opensFocused reports whether a newly mapped window takes the focus, as Niri's
+// ActivateWindow: the open-focused rule decides, then an activation token, then
+// the strict policy, and otherwise smart, which depends on where it opened.
+func (c *Compositor) opensFocused(view *toplevelView, smart bool) bool {
 	if focused := view.appearance.OpenFocused; focused != nil {
 		return *focused
 	}
-	if c.debugConfig.StrictNewWindowFocusPolicy {
-		return c.debugActivationFocusOnMap(view)
-	}
-	return true
+	return c.debugActivationFocusOnMap(view) || smart && !c.debugConfig.StrictNewWindowFocusPolicy
 }
 
 // recordWindowFocus stamps a newly focused window. A window focused before

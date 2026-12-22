@@ -1185,6 +1185,13 @@ static int sysc_client_set_identity(struct sysc_idle_client *c, const char *titl
 	wl_proxy_marshal_flags(c->toplevel, 3, NULL, 1, 0, app_id);
 	return wl_display_roundtrip(c->display) < 0 ? -1 : 0;
 }
+static int sysc_client_set_size_limits(struct sysc_idle_client *c, int min_width, int min_height,
+		int max_width, int max_height) {
+	wl_proxy_marshal_flags(c->toplevel, 7, NULL, 1, 0, max_width, max_height);
+	wl_proxy_marshal_flags(c->toplevel, 8, NULL, 1, 0, min_width, min_height);
+	wl_surface_commit(c->surface);
+	return wl_display_roundtrip(c->display) < 0 ? -1 : 0;
+}
 static bool sysc_client_pointer_locked(struct sysc_idle_client *c) { return c->pointer_locked; }
 static double sysc_client_relative_dx(struct sysc_idle_client *c) { return c->relative_dx; }
 static double sysc_client_relative_dy(struct sysc_idle_client *c) { return c->relative_dy; }
@@ -1549,6 +1556,14 @@ func (c *ToplevelClient) SetIdentity(title, appID string) error {
 	defer C.free(unsafe.Pointer(a))
 	if C.sysc_client_set_identity(c.state, t, a) != 0 {
 		return fmt.Errorf("set toplevel identity failed")
+	}
+	return nil
+}
+
+// SetSizeLimits commits the toplevel's minimum and maximum size; 0 is none.
+func (c *ToplevelClient) SetSizeLimits(minWidth, minHeight, maxWidth, maxHeight int) error {
+	if C.sysc_client_set_size_limits(c.state, C.int(minWidth), C.int(minHeight), C.int(maxWidth), C.int(maxHeight)) != 0 {
+		return fmt.Errorf("set toplevel size limits failed: %s", c.failure())
 	}
 	return nil
 }

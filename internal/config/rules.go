@@ -338,6 +338,44 @@ func ResolveWindowRules(rules []WindowRule, appID, title string, state WindowSta
 	return result
 }
 
+// LimitSize amends a client's size limits with the rule's, as Niri's
+// apply_min_max_size: a rule can only raise the minimum and lower the maximum,
+// and it gives a window without a maximum the rule's.
+func (r WindowRuleResult) LimitSize(minWidth, maxWidth, minHeight, maxHeight int) (int, int, int, int) {
+	raise := func(size int, rule *int) int {
+		if rule != nil {
+			return max(size, *rule)
+		}
+		return size
+	}
+	lower := func(size int, rule *int) int {
+		switch {
+		case rule == nil:
+			return size
+		case size == 0:
+			return *rule
+		case *rule > 0:
+			return min(size, *rule)
+		}
+		return size
+	}
+	return raise(minWidth, r.MinWidth), lower(maxWidth, r.MaxWidth),
+		raise(minHeight, r.MinHeight), lower(maxHeight, r.MaxHeight)
+}
+
+// OpensFloating is Niri's compute_open_floating: the rule decides when there is
+// one; otherwise a window with a parent and one of a fixed height float.
+func (r WindowRuleResult) OpensFloating(hasParent bool, minHeight, maxHeight int) bool {
+	if r.OpenFloating != nil {
+		return *r.OpenFloating
+	}
+	if hasParent {
+		return true
+	}
+	_, _, minHeight, maxHeight = r.LimitSize(0, 0, minHeight, maxHeight)
+	return minHeight > 0 && minHeight == maxHeight
+}
+
 type CaptureTarget uint8
 
 const (
