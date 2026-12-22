@@ -12,22 +12,145 @@ import (
 // GradientImage samples Niri's CSS-angle gradient in layout coordinates.
 // The caller bounds the allocation before requesting a raster.
 func GradientImage(bounds, area image.Rectangle, gradient config.Gradient) *image.RGBA {
-	img := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()))
-	angle := float64(gradient.Angle-90) * math.Pi / 180
+	return gradientRaster(bounds, area, gradient.Angle, gradientTable(gradient), 1, nil)
+}
+
+// gradientColors is a gradient's colors in even steps, more of them than a
+// channel has values, so no step shows.
+type gradientColors [1025]color.RGBA
+
+func gradientTable(gradient config.Gradient) *gradientColors {
+	var colors gradientColors
+	mix := gradientMixer(gradient)
+	for i := range colors {
+		colors[i] = mix(float64(i) / float64(len(colors)-1))
+	}
+	return &colors
+}
+
+// gradientRaster draws box at scale. coverage is how much of the pixel at a
+// layout point is drawn, nil for all of it.
+func gradientRaster(box, area image.Rectangle, degrees int, colors *gradientColors, scale float64, coverage func(x, y float64) float64) *image.RGBA {
+	// A short side keeps its pixels, so a scaled-down one still shows the gradient.
+	pixels := func(size int) int { return max(1, min(size, 32), int(math.Round(float64(size)*scale))) }
+	width, height := pixels(box.Dx()), pixels(box.Dy())
+	img := image.NewRGBA(image.Rect(0, 0, width, height))
+	angle := float64(degrees-90) * math.Pi / 180
 	dx, dy := math.Cos(angle), math.Sin(angle)
 	length := math.Abs(float64(area.Dx())*dx) + math.Abs(float64(area.Dy())*dy)
 	if length == 0 {
 		return img
 	}
 	cx, cy := float64(area.Min.X+area.Max.X)/2, float64(area.Min.Y+area.Max.Y)/2
-	mix := gradientMixer(gradient)
-	for y := range bounds.Dy() {
-		for x := range bounds.Dx() {
-			t := .5 + ((float64(bounds.Min.X+x)+.5-cx)*dx+(float64(bounds.Min.Y+y)+.5-cy)*dy)/length
-			img.SetRGBA(x, y, mix(min(max(t, 0), 1)))
+	stepX, stepY := float64(box.Dx())/float64(width), float64(box.Dy())/float64(height)
+	for y := range height {
+		ly := float64(box.Min.Y) + (float64(y)+.5)*stepY
+		for x := range width {
+			lx := float64(box.Min.X) + (float64(x)+.5)*stepX
+			t := min(max(.5+((lx-cx)*dx+(ly-cy)*dy)/length, 0), 1)
+			pixel := colors[int(t*float64(len(colors)-1)+.5)]
+			if coverage != nil {
+				a := coverage(lx, ly)
+				if a <= 0 {
+					continue
+				}
+				if a < 1 {
+					part := func(v uint8) uint8 { return uint8(float64(v)*a + .5) }
+					pixel = color.RGBA{R: part(pixel.R), G: part(pixel.G), B: part(pixel.B), A: part(pixel.A)}
+				}
+			}
+			img.SetRGBA(x, y, pixel)
 		}
 	}
 	return img
+}
+
+// GradientFrame is a rounded box filled with a gradient, at the origin. Area is
+// what the gradient spans, relative to the box. Hole leaves out everything
+// inside Border, with Inner corners.
+type GradientFrame struct {
+	Size         image.Point
+	Area         image.Rectangle
+	Gradient     config.Gradient
+	Border       int
+	Hole         bool
+	Outer, Inner config.CornerRadius
+	Scale        float64
+}
+
+// GradientPart is one image of a frame and the box it covers.
+type GradientPart struct {
+	Image *image.RGBA
+	Box   image.Rectangle
+}
+
+// Parts draws the frame: its corners at full size, and the edges and the middle
+// between them, which have no detail beyond the gradient, at an eighth of the
+// size to be scaled up. A large window costs little more than a small one.
+func (f GradientFrame) Parts() []GradientPart {
+	w, h := f.Size.X, f.Size.Y
+	depth := float64(f.Border)
+	for i := range f.Outer {
+		depth = max(depth, math.Ceil(f.Outer[i]), float64(f.Border)+math.Ceil(f.Inner[i]))
+	}
+	corner := int(depth)
+	coverage := func(x, y float64) float64 {
+		a := roundedCoverage(x, y, float64(w), float64(h), f.Outer, f.Scale)
+		if f.Hole {
+			b := float64(f.Border)
+			a *= 1 - roundedCoverage(x-b, y-b, float64(w)-2*b, float64(h)-2*b, f.Inner, f.Scale)
+		}
+		return a
+	}
+	colors := gradientTable(f.Gradient)
+	var parts []GradientPart
+	add := func(x0, y0, x1, y1 int, scale float64, coverage func(x, y float64) float64) {
+		if box := image.Rect(x0, y0, x1, y1); x0 < x1 && y0 < y1 {
+			parts = append(parts, GradientPart{gradientRaster(box, f.Area, f.Gradient.Angle, colors, scale, coverage), box})
+		}
+	}
+	if 2*corner >= w || 2*corner >= h {
+		add(0, 0, w, h, f.Scale, coverage)
+		return parts
+	}
+	add(0, 0, corner, corner, f.Scale, coverage)
+	add(w-corner, 0, w, corner, f.Scale, coverage)
+	add(w-corner, h-corner, w, h, f.Scale, coverage)
+	add(0, h-corner, corner, h, f.Scale, coverage)
+	const smooth = .125
+	edge := corner
+	if f.Hole {
+		edge = f.Border
+	}
+	add(corner, 0, w-corner, edge, smooth, nil)
+	add(corner, h-edge, w-corner, h, smooth, nil)
+	add(0, corner, edge, h-corner, smooth, nil)
+	add(w-edge, corner, w, h-corner, smooth, nil)
+	if !f.Hole {
+		add(corner, corner, w-corner, h-corner, smooth, nil)
+	}
+	return parts
+}
+
+// roundedCoverage is how much of the pixel at x, y lies in a rounded box.
+func roundedCoverage(x, y, w, h float64, radii config.CornerRadius, scale float64) float64 {
+	if x < 0 || y < 0 || x > w || y > h {
+		return 0
+	}
+	var r, cx, cy float64
+	switch {
+	case x < radii[0] && y < radii[0]:
+		r, cx, cy = radii[0], radii[0], radii[0]
+	case x > w-radii[1] && y < radii[1]:
+		r, cx, cy = radii[1], w-radii[1], radii[1]
+	case x > w-radii[2] && y > h-radii[2]:
+		r, cx, cy = radii[2], w-radii[2], h-radii[2]
+	case x < radii[3] && y > h-radii[3]:
+		r, cx, cy = radii[3], radii[3], h-radii[3]
+	default:
+		return 1
+	}
+	return min(max((r-math.Hypot(x-cx, y-cy))*scale+.5, 0), 1)
 }
 
 func gradientMixer(g config.Gradient) func(float64) color.RGBA {

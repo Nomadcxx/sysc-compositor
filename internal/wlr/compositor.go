@@ -197,25 +197,27 @@ type Compositor struct {
 	windowBorderTree    *C.struct_wlr_scene_tree
 	tabIndicatorTree    *C.struct_wlr_scene_tree
 	tabIndicatorNodes   []unsafe.Pointer
-	tabIndicatorHits    []tabIndicatorHit
-	backgroundTree      *C.struct_wlr_scene_tree
-	backdropLayerTree   *C.struct_wlr_scene_tree // place-within-backdrop surfaces, under backgroundTree
-	blurBackdropTree    *C.struct_wlr_scene_tree
-	blurBackdrops       map[unsafe.Pointer]*backdropBlur
-	blurBackdropLayers  map[*layerSurface]struct{}        // measured at the next repaint
-	backgroundNodes     map[unsafe.Pointer]unsafe.Pointer // background-color fill per wlr_output
-	windowFocusTree     *C.struct_wlr_scene_tree
-	overviewTree        *C.struct_wlr_scene_tree
-	insertHintTree      *C.struct_wlr_scene_tree
-	insertHintNode      *C.struct_wlr_scene_rect
-	insertHintImage     unsafe.Pointer
-	seat                *C.struct_wlr_seat
-	pointerGestures     *C.struct_wlr_pointer_gestures_v1
-	xdgShell            *C.struct_wlr_xdg_shell
-	xdgActivation       *C.struct_wlr_xdg_activation_v1
-	layerShell          *C.struct_wlr_layer_shell_v1
-	socketName          string
-	listeners           map[*Listener]struct{}
+	// gradientNodes holds the decorations drawn as a gradient, by their node.
+	gradientNodes      map[unsafe.Pointer]*gradientNode
+	tabIndicatorHits   []tabIndicatorHit
+	backgroundTree     *C.struct_wlr_scene_tree
+	backdropLayerTree  *C.struct_wlr_scene_tree // place-within-backdrop surfaces, under backgroundTree
+	blurBackdropTree   *C.struct_wlr_scene_tree
+	blurBackdrops      map[unsafe.Pointer]*backdropBlur
+	blurBackdropLayers map[*layerSurface]struct{}        // measured at the next repaint
+	backgroundNodes    map[unsafe.Pointer]unsafe.Pointer // background-color fill per wlr_output
+	windowFocusTree    *C.struct_wlr_scene_tree
+	overviewTree       *C.struct_wlr_scene_tree
+	insertHintTree     *C.struct_wlr_scene_tree
+	insertHintNode     *C.struct_wlr_scene_rect
+	insertHintImage    unsafe.Pointer
+	seat               *C.struct_wlr_seat
+	pointerGestures    *C.struct_wlr_pointer_gestures_v1
+	xdgShell           *C.struct_wlr_xdg_shell
+	xdgActivation      *C.struct_wlr_xdg_activation_v1
+	layerShell         *C.struct_wlr_layer_shell_v1
+	socketName         string
+	listeners          map[*Listener]struct{}
 	// tearingControl records each surface's presentation hint. Frames stay
 	// vsynced whatever the hint: Niri never tears, and Mango and Hyprland
 	// tear only after a config opt-in that Niri's KDL has no node for.

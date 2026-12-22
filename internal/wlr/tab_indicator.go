@@ -95,9 +95,9 @@ func tabIndicatorRadii(t config.TabIndicator, index, count int) config.CornerRad
 	return config.CornerRadius{}
 }
 
-// tabColor is Niri's TabInfo colour: the window rule's, then the tab
+// tabColor is Niri's TabInfo colour and the gradient drawn in its place: the window rule's, then the tab
 // indicator's, then the focus ring's, or the border's when the ring is off.
-func tabColor(view *toplevelView, t config.TabIndicator, active bool) config.Color {
+func tabColor(view *toplevelView, t config.TabIndicator, active bool) (config.Color, *config.Gradient) {
 	rule := view.appearance.TabIndicator
 	fallback := view.decorations.ring
 	if fallback.Off {
@@ -112,11 +112,19 @@ func tabColor(view *toplevelView, t config.TabIndicator, active bool) config.Col
 		}
 		return inactiveColor
 	}
-	if c := cmp.Or(pick(rule.UrgentColor, rule.ActiveColor, rule.InactiveColor),
-		pick(t.UrgentColor, t.ActiveColor, t.InactiveColor)); c != nil {
-		return *c
+	color := pick(rule.UrgentColor, rule.ActiveColor, rule.InactiveColor)
+	gradient := decorationGradient(rule.Gradients, active, view.urgent)
+	if color == nil && gradient == nil {
+		color = pick(t.UrgentColor, t.ActiveColor, t.InactiveColor)
+		gradient = decorationGradient(t.Gradients, active, view.urgent)
 	}
-	return decorationColor(fallback, active, view.urgent)
+	if color == nil && gradient == nil {
+		return decorationColor(fallback, active, view.urgent), decorationGradient(fallback.Gradients, active, view.urgent)
+	}
+	if color == nil {
+		color = &config.Color{}
+	}
+	return *color, gradient
 }
 
 // syncTabIndicators draws the tab indicator of every visible tabbed column.
@@ -185,10 +193,14 @@ func (c *Compositor) syncTabIndicators() {
 			if view == nil {
 				continue
 			}
-			rgba := premultipliedColor(tabColor(view, indicator, tabs[i].Tile.Active))
+			color, gradient := tabColor(view, indicator, tabs[i].Tile.Active)
 			if !columnActive {
-				for channel := range rgba {
-					rgba[channel] *= 0.5
+				color.A *= 0.5
+				if gradient != nil {
+					faded := *gradient
+					faded.From.A *= 0.5
+					faded.To.A *= 0.5
+					gradient = &faded
 				}
 			}
 			if used == len(c.tabIndicatorNodes) {
@@ -200,11 +212,12 @@ func (c *Compositor) syncTabIndicators() {
 				sceneFXRectIgnoreInput(node)
 				c.tabIndicatorNodes = append(c.tabIndicatorNodes, node)
 			}
-			node := c.tabIndicatorNodes[used]
-			used++
 			radii := fitCornerRadii(tabIndicatorRadii(indicator, i, len(tabs)), float64(rect.Dx()), float64(rect.Dy()))
-			sceneFXRectUpdateFill(node, rect.Min.X, rect.Min.Y, rect.Dx(), rect.Dy(), sceneFXRadii(radii), rgba)
-			sceneFXSetNodeEnabled(node, true)
+			c.drawDecoration(&c.tabIndicatorNodes[used], unsafe.Pointer(c.tabIndicatorTree), decorationDrawing{
+				x: rect.Min.X, y: rect.Min.Y, width: rect.Dx(), height: rect.Dy(), outer: radii,
+				color: color, gradient: gradient, area: area, output: activeView.outputName})
+			sceneFXSetNodeEnabled(c.tabIndicatorNodes[used], true)
+			used++
 			c.tabIndicatorHits = append(c.tabIndicatorHits, tabIndicatorHit{rect: rect, id: view.id})
 		}
 	}

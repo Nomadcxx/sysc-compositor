@@ -620,9 +620,16 @@ window-rule { focus-ring { urgent-gradient from="#000" to="#fff"; }; }
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(gradients.Warnings, "layout.border.active-gradient") ||
-		!slices.Contains(gradients.Warnings, "window-rule.focus-ring.urgent-gradient") {
-		t.Errorf("gradient warnings = %v, want each gradient named", gradients.Warnings)
+	if len(gradients.Warnings) != 0 || gradients.Layout.Border.Gradients.Active == nil ||
+		gradients.WindowRules[0].Decorations.FocusRing.Gradients.Urgent == nil {
+		t.Errorf("warnings = %v, border gradients = %+v, want them read without a warning",
+			gradients.Warnings, gradients.Layout.Border.Gradients)
+	}
+	blue, first, second := Color{B: 1, A: 1}, &Gradient{Angle: 1}, &Gradient{Angle: 2}
+	graded := FocusRing{Gradients: Gradients{Active: first, Inactive: first, Urgent: first}}.Merged(
+		BorderRule{ActiveColor: &blue, UrgentColor: &blue, Gradients: Gradients{Urgent: second}})
+	if want := (Gradients{Inactive: first, Urgent: second}); graded.Gradients != want {
+		t.Errorf("merged gradients = %+v, want a color to replace one and a gradient to win", graded.Gradients)
 	}
 
 	for src, want := range map[string]string{

@@ -1,6 +1,7 @@
 package wlr
 
 import (
+	"image"
 	"math"
 	"unsafe"
 
@@ -152,6 +153,17 @@ func decorationColor(decoration config.FocusRing, active, urgent bool) config.Co
 	return decoration.InactiveColor
 }
 
+// decorationGradient is the gradient drawn in place of decorationColor, or nil.
+func decorationGradient(gradients config.Gradients, active, urgent bool) *config.Gradient {
+	switch {
+	case urgent:
+		return gradients.Urgent
+	case active:
+		return gradients.Active
+	}
+	return gradients.Inactive
+}
+
 func expandRadii(radii config.CornerRadius, by int) config.CornerRadius {
 	for i := range radii {
 		radii[i] += float64(by)
@@ -258,37 +270,44 @@ func (c *Compositor) syncViewDecorations(view *toplevelView) {
 
 	ring := decorations.ring
 	ringVisible := visible && view.workspaceActive && !ring.Off && ring.Width > 0
+	ringArea := image.Rect(tileX, tileY, tileX+tileWidth, tileY+tileHeight).Inset(-decorationWidth(ring.Width))
 	if view.focusRingNode != nil {
 		width := decorationWidth(ring.Width)
-		rgba := premultipliedColor(decorationColor(ring, active, view.urgent))
 		outerRadii := fitCornerRadii(expandRadii(tileRadii, width),
 			float64(tileWidth+2*width), float64(tileHeight+2*width))
-		sceneFXRectUpdateRing(view.focusRingNode, tileX-width, tileY-width,
-			tileWidth+2*width, tileHeight+2*width, width,
-			sceneFXRadii(outerRadii), sceneFXRadii(tileRadii), rgba)
+		c.drawDecoration(&view.focusRingNode, unsafe.Pointer(c.windowFocusTree), decorationDrawing{
+			x: tileX - width, y: tileY - width, width: tileWidth + 2*width, height: tileHeight + 2*width,
+			border: width, hole: true, outer: outerRadii, inner: tileRadii,
+			color:    decorationColor(ring, active, view.urgent),
+			gradient: decorationGradient(ring.Gradients, active, view.urgent),
+			area:     ringArea, output: view.outputName})
 		sceneFXSetNodeEnabled(view.focusRingNode, ringVisible)
 	}
 
 	if view.borderNode != nil {
+		restack := false
 		switch {
 		case border > 0:
-			rgba := premultipliedColor(decorationColor(decorations.border, active, view.urgent))
-			if decorations.withBackground {
-				sceneFXRectUpdateFill(view.borderNode, tileX, tileY, tileWidth, tileHeight,
-					sceneFXRadii(tileRadii), rgba)
-			} else {
-				sceneFXRectUpdateRing(view.borderNode, tileX, tileY, tileWidth, tileHeight, border,
-					sceneFXRadii(tileRadii), sceneFXRadii(view.cornerRadii), rgba)
-			}
+			restack = c.drawDecoration(&view.borderNode, unsafe.Pointer(c.windowBorderTree), decorationDrawing{
+				x: tileX, y: tileY, width: tileWidth, height: tileHeight,
+				border: border, hole: !decorations.withBackground, outer: tileRadii, inner: view.cornerRadii,
+				color:    decorationColor(decorations.border, active, view.urgent),
+				gradient: decorationGradient(decorations.border.Gradients, active, view.urgent),
+				area:     image.Rect(tileX, tileY, tileX+tileWidth, tileY+tileHeight), output: view.outputName})
 			sceneFXSetNodeEnabled(view.borderNode, visible)
 		case ringVisible && decorations.border.Off && decorations.withBackground:
 			// With the border off, the focus ring's background fills the window.
-			rgba := premultipliedColor(decorationColor(ring, active, view.urgent))
-			sceneFXRectUpdateFill(view.borderNode, x, y, visualWidth, visualHeight,
-				sceneFXRadii(view.cornerRadii), rgba)
+			restack = c.drawDecoration(&view.borderNode, unsafe.Pointer(c.windowBorderTree), decorationDrawing{
+				x: x, y: y, width: visualWidth, height: visualHeight, outer: view.cornerRadii,
+				color:    decorationColor(ring, active, view.urgent),
+				gradient: decorationGradient(ring.Gradients, active, view.urgent),
+				area:     ringArea, output: view.outputName})
 			sceneFXSetNodeEnabled(view.borderNode, true)
 		default:
 			sceneFXSetNodeEnabled(view.borderNode, false)
+		}
+		if restack && view.floating {
+			c.syncViewStacking(view)
 		}
 	}
 }
@@ -321,11 +340,11 @@ func (c *Compositor) destroyViewAppearance(view *toplevelView) {
 		view.shadowNode = nil
 	}
 	if view.focusRingNode != nil {
-		sceneFXNodeDestroy(view.focusRingNode)
+		c.destroyDecoration(view.focusRingNode)
 		view.focusRingNode = nil
 	}
 	if view.borderNode != nil {
-		sceneFXNodeDestroy(view.borderNode)
+		c.destroyDecoration(view.borderNode)
 		view.borderNode = nil
 	}
 }
