@@ -1159,6 +1159,10 @@ func TestTabbedColumnHitTestIgnoresInactiveWindow(t *testing.T) {
 			return
 		}
 		c.applyWorkspaceModel()
+		// A tab takes the column's place when it is first shown, so show the
+		// second one before going back to the first.
+		c.focusView(second)
+		c.focusView(first)
 
 		firstGeometry, secondGeometry := first.geometry(), second.geometry()
 		firstX, firstY := first.treePosition()
