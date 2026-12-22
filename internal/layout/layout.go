@@ -202,6 +202,7 @@ func (w *Workspace) SetWindowFloating(id uint64, floating bool, bounds Bounds) b
 			}
 		}
 		w.floating = append(w.floating, f)
+		w.raiseDialogsOf(id)
 		if wasFocused {
 			w.focusedFloat = id
 		}
@@ -382,7 +383,9 @@ type ResizeOptions struct {
 }
 
 type tileState struct {
-	id                   uint64
+	id uint64
+	// parent is the window this one is a dialog of, 0 for none.
+	parent               uint64
 	height               int
 	minWidth, maxWidth   int
 	minHeight, maxHeight int
@@ -568,7 +571,7 @@ func (w *Workspace) RemoveWindow(id uint64) {
 		if w.activeFloat == id {
 			w.activeFloat = 0
 			if len(w.floating) != 0 {
-				w.activeFloat = w.floating[min(index, len(w.floating)-1)].tile.id
+				w.activeFloat = w.floating[len(w.floating)-1].tile.id
 			}
 		}
 		if w.focusedFloat == id {
@@ -1002,12 +1005,7 @@ func (w *Workspace) focusWindowEnd(bottom bool) bool {
 				best = i
 			}
 		}
-		if best < 0 || w.floating[best].tile.id == w.focusedFloat {
-			return false
-		}
-		id := w.floating[best].tile.id
-		w.focusedFloat, w.activeFloat = id, id
-		return true
+		return best >= 0 && w.focusFloating(best)
 	}
 	if w.focused < 0 || w.focused >= len(w.columns) {
 		return false
@@ -1273,8 +1271,19 @@ func (w *Workspace) FocusedWindow() (uint64, bool) {
 	return column.tiles[column.active].id, true
 }
 
-// FocusWindow focuses the column and tile containing id.
+// FocusWindow focuses the column and tile containing id, or the floating window
+// id, which it raises.
 func (w *Workspace) FocusWindow(id uint64) bool {
+	if index := w.floatingIndexOf(id); index >= 0 {
+		w.focusFloating(index)
+		return true
+	}
+	return w.FocusWindowWithoutRaising(id)
+}
+
+// FocusWindowWithoutRaising is FocusWindow for a focus that nobody asked for with
+// a click, a key or a request, such as focus-follows-mouse.
+func (w *Workspace) FocusWindowWithoutRaising(id uint64) bool {
 	if w.floatingIndexOf(id) >= 0 {
 		w.focusedFloat = id
 		w.activeFloat = id
@@ -1366,9 +1375,7 @@ func (w *Workspace) focusWindowVertical(direction int) bool {
 		if nearest < 0 {
 			return false
 		}
-		id := w.floating[nearest].tile.id
-		w.focusedFloat, w.activeFloat = id, id
-		return true
+		return w.focusFloating(nearest)
 	}
 	if w.focused < 0 || w.focused >= len(w.columns) {
 		return false

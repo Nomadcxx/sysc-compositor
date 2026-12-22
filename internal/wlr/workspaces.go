@@ -391,6 +391,7 @@ func (c *Compositor) layoutWorkspaceModel() {
 	defer c.scheduleAnimationTick()
 	for _, view := range c.views {
 		c.syncWorkspaceWindowSizeHints(view)
+		c.syncWindowParent(view)
 	}
 	snapshot := c.model.Snapshot()
 	activeWorkspaceByID := make(map[uint64]bool, len(snapshot.Workspaces))
@@ -542,6 +543,13 @@ func (c *Compositor) layoutWorkspaceModel() {
 			continue
 		}
 	}
+	var floating []uint64
+	for _, window := range snapshot.Windows {
+		if window.Tile.Floating {
+			floating = append(floating, window.ID)
+		}
+	}
+	c.stackFloatingViews(floating)
 	c.activeWorkspaces = nextActive
 	for output, from := range switched {
 		c.model.SetWorkspaceRenderOffset(output, from)
@@ -564,6 +572,18 @@ func (c *Compositor) layoutWorkspaceModel() {
 	// Workspace activation can change while the mapped-window snapshots stay
 	// identical, especially when switching between empty workspaces.
 	c.syncOverviewScene()
+}
+
+// syncWindowParent tells the model which window view is a dialog of.
+func (c *Compositor) syncWindowParent(view *toplevelView) bool {
+	if c.model == nil || view == nil || view.toplevel == nil || !view.mapped {
+		return false
+	}
+	var parentID uint64
+	if parent := c.mappedParent(view); parent != nil {
+		parentID = parent.id
+	}
+	return c.model.SetWindowParent(view.id, parentID)
 }
 
 func (c *Compositor) syncWorkspaceWindowSizeHints(view *toplevelView) bool {
@@ -621,7 +641,7 @@ func (c *Compositor) activateWorkspaceFocus() {
 	if focusedID != 0 {
 		for _, view := range c.views {
 			if view.id == focusedID && view.mapped {
-				c.focusView(view)
+				c.focusViewWithoutRaising(view)
 				return
 			}
 		}

@@ -196,3 +196,58 @@ func TestActivationTokenFocusesOverAFullscreenWindow(t *testing.T) {
 		open("activated", token, "activated")
 	})
 }
+
+// TestFocusRaisesFloatingWindowInTheScene: a focused floating window draws over
+// the others, focus-follows-mouse leaves the stack, and a window that becomes a
+// dialog stays over its parent.
+func TestFocusRaisesFloatingWindowInTheScene(t *testing.T) {
+	c := newNested(t)
+	runTools(t, c, func(func(string, ...string) *exec.Cmd) {
+		first := startIdentified(t, c, "stack.first")
+		if first == nil {
+			return
+		}
+		defer first.Close()
+		second := startIdentified(t, c, "stack.second")
+		if second == nil {
+			return
+		}
+		defer second.Close()
+		check := func(step, top string, act func(a, b *toplevelView)) {
+			t.Helper()
+			onCompositor(t, c, func() {
+				a, b := c.viewByAppID("stack.first"), c.viewByAppID("stack.second")
+				if a == nil || b == nil {
+					t.Errorf("%s: a client window is missing", step)
+					return
+				}
+				act(a, b)
+				over, under := a, b
+				if top == "stack.second" {
+					over, under = b, a
+				}
+				if !sceneNodeBefore(&under.tree.node, &over.tree.node) {
+					t.Errorf("%s: %s does not draw on top", step, top)
+				}
+			})
+		}
+		check("both float", "stack.second", func(a, b *toplevelView) {
+			c.SetWindowFloating(a.id, true)
+			c.SetWindowFloating(b.id, true)
+			c.focusView(b)
+		})
+		check("focus follows the mouse", "stack.second", func(a, _ *toplevelView) { c.focusViewWithoutRaising(a) })
+		check("click", "stack.first", func(a, _ *toplevelView) { c.focusView(a) })
+		handle, err := first.ExportToplevel()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if err := second.SetForeignParent(handle); err != nil {
+			t.Error(err)
+			return
+		}
+		check("new parent", "stack.second", func(_, _ *toplevelView) {})
+		check("focused parent", "stack.second", func(a, _ *toplevelView) { c.focusView(a) })
+	})
+}

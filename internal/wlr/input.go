@@ -1456,11 +1456,22 @@ func (c *Compositor) cancelTiledWindowMove() {
 	c.finishTiledWindowMove(false)
 }
 
+// focusView focuses a window and raises it when it floats.
 func (c *Compositor) focusView(view *toplevelView) {
+	c.focusViewWith(view, (*wm.Model).FocusWindow)
+}
+
+// focusViewWithoutRaising is focusView for focus-follows-mouse, and for focus
+// that returns to a window the model already chose.
+func (c *Compositor) focusViewWithoutRaising(view *toplevelView) {
+	c.focusViewWith(view, (*wm.Model).FocusWindowWithoutRaising)
+}
+
+func (c *Compositor) focusViewWith(view *toplevelView, focus func(*wm.Model, uint64) bool) {
 	if view == nil || view.toplevel == nil {
 		return
 	}
-	if c.model != nil && c.model.FocusWindow(view.id) {
+	if c.model != nil && focus(c.model, view.id) {
 		c.applyWorkspaceModel()
 	}
 	c.setActiveOutputName(c.outputNameForView(view))
@@ -1770,6 +1781,11 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 	}
 	add(unsafe.Pointer(&toplevel.events.set_title), identityChanged)
 	add(unsafe.Pointer(&toplevel.events.set_app_id), identityChanged)
+	add(unsafe.Pointer(&toplevel.events.set_parent), func(unsafe.Pointer) {
+		if c.syncWindowParent(view) {
+			c.applyWorkspaceModel()
+		}
+	})
 	// wlroots clears a seat's pointer focus when the surface is destroyed,
 	// never on unmap, and a destroyed toplevel unmaps first.
 	add(unsafe.Pointer(&toplevel.base.surface.events.unmap), func(unsafe.Pointer) {
@@ -1879,7 +1895,7 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 			} else if previousFocus != 0 && previousFocus != view.id {
 				// The new window took the model's focus when it mapped, so the
 				// window that had it gets it back.
-				c.model.FocusWindow(previousFocus)
+				c.model.FocusWindowWithoutRaising(previousFocus)
 			}
 		}
 		if c.syncWorkspaceWindowSizeHints(view) {

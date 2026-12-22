@@ -773,6 +773,12 @@ func (m *Model) DestroyWindow(id uint64) {
 	delete(m.sizeHints, id)
 }
 
+// SetWindowParent records the mapped window that id is a dialog of, 0 for none.
+func (m *Model) SetWindowParent(id, parent uint64) bool {
+	_, _, workspace := m.workspaceLocation(m.windows[id].workspaceID)
+	return workspace != nil && workspace.strip.SetWindowParent(id, parent)
+}
+
 // SetWindowSizeHints stores the client's min/max size for its tile.
 func (m *Model) SetWindowSizeHints(id uint64, minWidth, maxWidth, minHeight, maxHeight int) bool {
 	if _, ok := m.windows[id]; !ok {
@@ -798,8 +804,18 @@ func (m *Model) SetWindowSizeHints(id uint64, minWidth, maxWidth, minHeight, max
 	return true
 }
 
-// FocusWindow activates a window's output workspace and focuses its column.
+// FocusWindow activates a window's output workspace and focuses its column, or
+// raises it when it floats.
 func (m *Model) FocusWindow(id uint64) bool {
+	return m.focusWindow(id, (*layout.Workspace).FocusWindow)
+}
+
+// FocusWindowWithoutRaising is FocusWindow that leaves the floating stack alone.
+func (m *Model) FocusWindowWithoutRaising(id uint64) bool {
+	return m.focusWindow(id, (*layout.Workspace).FocusWindowWithoutRaising)
+}
+
+func (m *Model) focusWindow(id uint64, focus func(*layout.Workspace, uint64) bool) bool {
 	state, ok := m.windows[id]
 	if !ok {
 		return false
@@ -811,7 +827,7 @@ func (m *Model) FocusWindow(id uint64) bool {
 	for i, workspace := range out.workspaces {
 		if workspace.id == state.workspaceID {
 			out.active = i
-			workspace.strip.FocusWindow(id)
+			focus(workspace.strip, id)
 			m.focusedOutput = state.output
 			m.reconcile(out)
 			m.clearFocusedUrgency()
@@ -1403,7 +1419,7 @@ func (m *Model) MoveWindowToWorkspace(id, targetID uint64, follow bool) bool {
 		return false
 	}
 	if !activate && destinationHadFocus {
-		target.strip.FocusWindow(destinationFocus)
+		target.strip.FocusWindowWithoutRaising(destinationFocus)
 	}
 	m.windows[id] = windowState{output: targetOutput.name, workspaceID: target.id}
 	m.remapFullscreenFloating(id, targetOutput.bounds)
@@ -1448,7 +1464,7 @@ func (m *Model) MoveFocusedColumnToWorkspace(targetID uint64, follow bool) bool 
 		m.remapFullscreenFloating(id, targetOutput.bounds)
 	}
 	if !follow && destinationHadFocus {
-		target.strip.FocusWindow(destinationFocus)
+		target.strip.FocusWindowWithoutRaising(destinationFocus)
 	}
 	for _, id := range ids {
 		m.windows[id] = windowState{output: targetOutput.name, workspaceID: target.id}
