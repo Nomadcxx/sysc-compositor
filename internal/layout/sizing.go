@@ -574,6 +574,23 @@ func (w *Workspace) CenterWindow(id uint64) bool {
 	return true
 }
 
+// CenterWindowOver centers a floating window over another window and keeps it
+// inside the working area, the top left corner first, as Niri places a dialog
+// over its parent.
+func (w *Workspace) CenterWindowOver(id, over uint64) bool {
+	index := w.floatingIndexOf(id)
+	target, ok := w.Placement(over)
+	if index < 0 || !ok {
+		return false
+	}
+	bounds := w.floating[index].bounds
+	bounds.X = target.X + (target.Width-bounds.Width)/2
+	bounds.Y = target.Y + (target.Height-bounds.Height)/2
+	bounds.X = max(w.bounds.X, min(bounds.X, w.bounds.X+w.bounds.Width-bounds.Width))
+	bounds.Y = max(w.bounds.Y, min(bounds.Y, w.bounds.Y+w.bounds.Height-bounds.Height))
+	return w.SetFloatingGeometry(id, bounds)
+}
+
 func (w *Workspace) setFloatingSize(index int, change SizeChange, width bool) bool {
 	if math.IsNaN(change.Proportion) || math.IsInf(change.Proportion, 0) {
 		return false

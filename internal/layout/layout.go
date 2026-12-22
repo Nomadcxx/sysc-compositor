@@ -168,6 +168,7 @@ func (w *Workspace) SetWindowFloating(id uint64, floating bool, bounds Bounds) b
 		column := &w.columns[columnIndex]
 		tile := column.tiles[tileIndex]
 		wasFocused := w.focusedFloat == 0 && w.focused == columnIndex && column.active == tileIndex
+		start := w.focusedColumnStart()
 		if tile.hasFloatingBounds {
 			bounds = tile.floatingBounds
 		} else if bounds.Width <= 0 || bounds.Height <= 0 {
@@ -190,6 +191,8 @@ func (w *Workspace) SetWindowFloating(id uint64, floating bool, bounds Bounds) b
 			w.columns = append(w.columns[:columnIndex], w.columns[columnIndex+1:]...)
 			if columnIndex < w.focused {
 				w.focused--
+				// The focused column keeps its place on screen.
+				w.viewOffset += w.focusedColumnStart() - start
 			} else if columnIndex == w.focused {
 				if len(w.columns) == 0 {
 					w.focused = -1
@@ -521,6 +524,41 @@ func (w *Workspace) AddWindow(id uint64) {
 	w.focused = idx
 	w.focusedFloat = 0
 	w.revealFocused()
+}
+
+// AddWindowNextTo adds a window in the column after nextTo's, or after the
+// focused one when nextTo floats, as Niri's add_tile_right_of. Without focus
+// the focused window keeps its focus and its place on screen.
+func (w *Workspace) AddWindowNextTo(id, nextTo uint64, focus bool) {
+	if id == 0 || w.indexOf(id) >= 0 || w.floatingIndexOf(id) >= 0 {
+		return
+	}
+	idx := w.focused + 1
+	if column, _, ok := w.locationOf(nextTo); ok {
+		idx = column + 1
+	}
+	start := w.focusedColumnStart()
+	w.columns = append(w.columns, columnState{})
+	copy(w.columns[idx+1:], w.columns[idx:])
+	w.columns[idx] = columnState{tiles: []tileState{{id: id}}, display: w.defaultDisplay}
+	switch {
+	case focus:
+		w.focused, w.focusedFloat = idx, 0
+	case w.focused < 0:
+		w.focused = idx
+	case idx <= w.focused:
+		w.focused++
+		w.viewOffset += w.focusedColumnStart() - start
+	}
+	w.revealFocused()
+}
+
+// focusedColumnStart is where the focused column starts in the strip.
+func (w *Workspace) focusedColumnStart() int {
+	if w.focused < 0 || w.focused >= len(w.columns) {
+		return 0
+	}
+	return w.columnStart(w.focused)
 }
 
 // RemoveWindow removes a mapped window, keeping its column while other windows remain.

@@ -1822,11 +1822,12 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 		view.mapped = true
 		if newlyMapped {
 			var previousFocus uint64
+			takesFocus := true
 			if c.model != nil {
 				previousFocus, _ = c.model.ActiveWindow()
 				clientFullscreen := bool(toplevel.current.fullscreen) || bool(toplevel.requested.fullscreen)
 				if !view.rulesApplied {
-					c.mapWindowWithRules(view, clientFullscreen)
+					takesFocus = c.mapWindowWithRules(view, clientFullscreen)
 					view.rulesApplied = true
 				} else {
 					output := c.model.Snapshot().FocusedOutput
@@ -1845,10 +1846,7 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 					c.model.SetMaximized(view.id, true)
 				}
 			}
-			// Niri activates newly mapped windows (ActivateWindow::Smart); its
-			// dialog and activation-token heuristics come with M5. A rule with
-			// open-focused false keeps the focus where it is.
-			if c.opensFocused(view) {
+			if c.opensFocused(view, takesFocus) {
 				c.focusView(view)
 			} else if previousFocus != 0 && previousFocus != view.id {
 				// The new window took the model's focus when it mapped, so the

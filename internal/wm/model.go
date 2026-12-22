@@ -681,6 +681,24 @@ func (m *Model) MapWindowToWorkspace(id, workspaceID uint64) bool {
 	return true
 }
 
+// MapWindowNextTo places a new window on the workspace of a mapped one, as Niri
+// opens a dialog next to its parent. The active workspace and the focused output
+// stay as they are; focus only makes it that workspace's active window.
+func (m *Model) MapWindowNextTo(id, nextTo uint64, focus bool) bool {
+	if id == 0 || m.windows[id].workspaceID != 0 {
+		return false
+	}
+	out, _, workspace := m.workspaceLocation(m.windows[nextTo].workspaceID)
+	if workspace == nil {
+		return false
+	}
+	workspace.strip.AddWindowNextTo(id, nextTo, focus)
+	m.mapWindowOnWorkspace(id, out, workspace)
+	m.reconcile(out)
+	m.clearFocusedUrgency()
+	return true
+}
+
 func (m *Model) WorkspaceIDByName(name string) (uint64, bool) {
 	workspace := m.workspaceByName(name)
 	if workspace == nil {
@@ -1863,6 +1881,13 @@ func (m *Model) SwitchPresetWindowWidthFor(id uint64, backwards bool) bool {
 // CenterWindowFor centers the target in its workspace without changing focus.
 func (m *Model) CenterWindowFor(id uint64) bool {
 	return m.windowStripAction(id, (*layout.Workspace).CenterWindow)
+}
+
+// CenterWindowOver centers a floating window over another on its workspace.
+func (m *Model) CenterWindowOver(id, over uint64) bool {
+	return m.windowStripAction(id, func(workspace *layout.Workspace, windowID uint64) bool {
+		return workspace.CenterWindowOver(windowID, over)
+	})
 }
 
 // SetWindowHeightFor sets the height of a window, wherever it sits. The
