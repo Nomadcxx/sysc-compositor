@@ -65,21 +65,33 @@ func TestInitialConfigureCarriesTheTileSize(t *testing.T) {
 		if width, got := client.FirstConfigure(); width != 0 || got != height {
 			t.Errorf("fixed-height window configured %dx%d, want 0x%d", width, got, height)
 		}
-		// An empty default-column-width in the layout: the client is asked for
-		// no width, and its tile is as wide as it chose to be.
-		onCompositor(t, c, func() {
-			c.windowRules = nil
-			c.model.SetWindowsChooseWidth(true)
-		})
-		if err := client.Remap(); err != nil {
-			t.Error(err)
+	})
+}
+
+// TestEmptyDefaultColumnWidthOpensAtTheWindowsOwn: with an empty
+// default-column-width in the layout a tiled client is asked for no width, and
+// its tile is as wide as it chose to be, with room for the border.
+func TestEmptyDefaultColumnWidthOpensAtTheWindowsOwn(t *testing.T) {
+	border := config.FocusRing{Width: 4}
+	c := newNestedWith(t, Options{Layout: &LayoutOptions{
+		Gaps: 16, ColumnWidthProportion: 0.5, WindowsChooseWidth: true, Border: border,
+	}})
+	runTools(t, c, func(func(string, ...string) *exec.Cmd) {
+		client := startIdentified(t, c, "own.width")
+		if client == nil {
 			return
 		}
+		defer client.Close()
 		width, _ := client.FirstConfigure()
 		onCompositor(t, c, func() {
+			view := c.viewByAppID("own.width")
+			if view == nil {
+				t.Error("the client has no view")
+				return
+			}
 			window, _ := findWindowSnapshot(c.WorkspaceSnapshot().Windows, view.id)
 			if own := view.geometry().w; width != 0 || window.Tile.Width != own+8 {
-				t.Errorf("own width: configured %d wide, tile %d for a window of %d, want 0 and the window with its border",
+				t.Errorf("configured %d wide, tile %d for a window of %d, want 0 and the window with its border",
 					width, window.Tile.Width, own)
 			}
 		})
