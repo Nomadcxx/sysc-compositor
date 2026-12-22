@@ -26,7 +26,6 @@ type Config struct {
 	SpawnAtStartup   [][]string
 	SpawnShAtStartup []string
 	Warnings         []string
-	UnappliedActions []string
 	NiriCommandBinds []string
 	// Environment is applied to spawned commands; a nil value unsets.
 	Environment  map[string]*string
@@ -94,6 +93,7 @@ type LoadResult struct {
 type Input struct {
 	Pointers
 	WorkspaceAutoBackAndForth bool
+	DisablePowerKeyHandling   bool
 	ModKey, ModKeyNested      string
 	Tablet                    Tablet
 	Touch                     Touch
@@ -568,6 +568,10 @@ type Binding = bind.Binding
 type Keyboard struct {
 	Rules, Model, Layout, Variant, Options, File string
 	RepeatDelay, RepeatRate                      int
+	// TrackLayoutWindow is track-layout "window": each window has its layout.
+	TrackLayoutWindow bool
+	// Numlock turns Num Lock on at startup.
+	Numlock bool
 }
 
 // Default is what niri runs with when no config applies.
@@ -863,7 +867,14 @@ func (c *Config) input(n *document.Node) error {
 			}
 			c.Input.WorkspaceAutoBackAndForth = value
 			continue
-		case "disable-power-key-handling", "focus-follows-mouse", "warp-mouse-to-focus":
+		case "disable-power-key-handling":
+			value, err := flagArg(child)
+			if err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			c.Input.DisablePowerKeyHandling = value
+			continue
+		case "focus-follows-mouse", "warp-mouse-to-focus":
 			if err := c.unappliedInput(child); err != nil {
 				return fmt.Errorf("%s: %w", name, err)
 			}
@@ -938,14 +949,9 @@ func (c *Config) input(n *document.Node) error {
 				if value, err = stringArgs(k, 1, 1); err == nil && value[0] != "global" && value[0] != "window" {
 					err = fmt.Errorf("track-layout must be global or window")
 				}
-				if err == nil && value[0] != "global" {
-					c.addWarning("input.keyboard.track-layout")
-				}
+				c.Keyboard.TrackLayoutWindow = err == nil && value[0] == "window"
 			case "numlock":
-				var on bool
-				if on, err = flagArg(k); on {
-					c.addWarning("input.keyboard.numlock")
-				}
+				c.Keyboard.Numlock, err = flagArg(k)
 			default:
 				err = fmt.Errorf("unexpected node `%s`", nodeName(k))
 			}
@@ -958,16 +964,9 @@ func (c *Config) input(n *document.Node) error {
 }
 
 // unappliedInput checks an input setting the compositor does not apply yet
-// and says so. A flag set to false asks for nothing.
+// and says so.
 func (c *Config) unappliedInput(n *document.Node) error {
 	name := nodeName(n)
-	if name == "disable-power-key-handling" {
-		on, err := flagArg(n)
-		if on {
-			c.addWarning("input." + name)
-		}
-		return err
-	}
 	if len(n.Arguments) != 0 || len(n.Children) != 0 {
 		return fmt.Errorf("takes properties only")
 	}
@@ -2087,14 +2086,6 @@ func (c *Config) binds(n *document.Node) error {
 			if len(actionNode.Children) != 0 {
 				return fmt.Errorf("bind %q action %s: takes no child nodes", nodeName(node), name)
 			}
-			if name == "suspend" {
-				// The one action Niri binds that is not applied yet.
-				if err := noValue(actionNode); err != nil {
-					return fmt.Errorf("bind %q action %s: %w", nodeName(node), name, err)
-				}
-				c.addUnappliedAction(name)
-				continue
-			}
 			if !bind.IsSupportedAction(name) {
 				return fmt.Errorf("bind %q: unexpected action `%s`", nodeName(node), name)
 			}
@@ -2288,12 +2279,6 @@ func (c *Config) switchEvents(n *document.Node) error {
 		}
 	}
 	return nil
-}
-
-func (c *Config) addUnappliedAction(name string) {
-	if !slices.Contains(c.UnappliedActions, name) {
-		c.UnappliedActions = append(c.UnappliedActions, name)
-	}
 }
 
 func actionArgs(n *document.Node) ([]string, error) {

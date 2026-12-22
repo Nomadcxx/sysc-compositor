@@ -148,11 +148,14 @@ func TestQuitSkipConfirmationQuitsAtOnce(t *testing.T) {
 	}
 }
 
-// TestQuitBindRunsWhileLocked is Niri's allowed_when_locked for quit alone.
+// TestQuitBindRunsWhileLocked is Niri's allowed_when_locked.
 func TestQuitBindRunsWhileLocked(t *testing.T) {
 	quit := bind.Binding{Actions: []bind.Action{{Name: bind.ActionQuit}}}
 	mixed := bind.Binding{Actions: []bind.Action{{Name: bind.ActionQuit}, {Name: bind.ActionCloseWindow}}}
 	if !allowedWhenLocked(quit) || allowedWhenLocked(mixed) || allowedWhenLocked(bind.Binding{}) {
 		t.Error("allowedWhenLocked should take a bind of quit alone")
+	}
+	if !allowedWhenLocked(powerKeyBinding) {
+		t.Error("the power key does nothing while locked")
 	}
 }

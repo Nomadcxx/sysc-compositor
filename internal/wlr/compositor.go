@@ -157,6 +157,10 @@ type Compositor struct {
 	configNotification         config.ConfigNotification
 	configNotice               configNotice
 	workspaceAutoBackAndForth  bool
+	disablePowerKeyHandling    bool
+	trackLayoutWindow          bool
+	surfaceLayouts             map[unsafe.Pointer]*surfaceLayout
+	suspend                    func()
 	knownOutputs               map[string]config.OutputName
 	applyingOutputConfigs      bool
 	display                    *C.struct_wl_display
@@ -436,24 +440,29 @@ type Options struct {
 	Debug                     config.Debug
 	ConfigNotification        config.ConfigNotification
 	WorkspaceAutoBackAndForth bool
-	Keyboard                  Keyboard
-	ModKey                    string
-	ModKeyNested              string
-	Layout                    *LayoutOptions
-	CursorTheme               string
-	CursorSize                int
-	Binds                     []bind.Binding
-	Workspaces                []wm.WorkspaceConfig
-	WindowRules               []config.WindowRule
-	LayerRules                []config.LayerRule
-	Overview                  config.Overview
-	Gestures                  config.Gestures
-	Animations                config.Animations
-	Blur                      config.Blur
-	Tablet                    config.Tablet
-	Pointers                  config.Pointers
-	Touch                     config.Touch
-	PreferNoCSD               bool
+	DisablePowerKeyHandling   bool
+	// TrackLayoutWindow gives each window its own keyboard layout.
+	TrackLayoutWindow bool
+	// Numlock turns Num Lock on at startup; a reload leaves the key alone.
+	Numlock      bool
+	Keyboard     Keyboard
+	ModKey       string
+	ModKeyNested string
+	Layout       *LayoutOptions
+	CursorTheme  string
+	CursorSize   int
+	Binds        []bind.Binding
+	Workspaces   []wm.WorkspaceConfig
+	WindowRules  []config.WindowRule
+	LayerRules   []config.LayerRule
+	Overview     config.Overview
+	Gestures     config.Gestures
+	Animations   config.Animations
+	Blur         config.Blur
+	Tablet       config.Tablet
+	Pointers     config.Pointers
+	Touch        config.Touch
+	PreferNoCSD  bool
 	// DisablePrimarySelection hides the primary selection from new clients.
 	DisablePrimarySelection bool
 	// Outputs are the config's output sections; the first match wins.
@@ -536,6 +545,8 @@ func NewWith(opts Options) (*Compositor, error) {
 	c.debugConfig = opts.Debug
 	c.configNotification = opts.ConfigNotification
 	c.workspaceAutoBackAndForth = opts.WorkspaceAutoBackAndForth
+	c.disablePowerKeyHandling = opts.DisablePowerKeyHandling
+	c.trackLayoutWindow = opts.TrackLayoutWindow
 	c.blurConfig = opts.Blur
 	c.screenshotPattern = opts.ScreenshotPath
 	c.hotkeyOverlay.open = opts.ShowHotkeyOverlayAtStartup
@@ -736,7 +747,7 @@ func NewWith(opts Options) (*Compositor, error) {
 		return nil, err
 	}
 	c.watchSelectionRequests()
-	if err := c.startKeyboardGroup(opts.Keyboard); err != nil {
+	if err := c.startKeyboardGroup(opts.Keyboard, opts.Numlock); err != nil {
 		return nil, err
 	}
 
@@ -868,6 +879,8 @@ func (c *Compositor) Reconfigure(opts Options) error {
 	c.applyDebugSettings()
 	c.configNotification = opts.ConfigNotification
 	c.workspaceAutoBackAndForth = opts.WorkspaceAutoBackAndForth
+	c.disablePowerKeyHandling = opts.DisablePowerKeyHandling
+	c.trackLayoutWindow = opts.TrackLayoutWindow
 	c.screenshotPattern = opts.ScreenshotPath
 	c.configureSwitcher(*opts.RecentWindows)
 	c.configureHotkeyOverlay(opts.OverlayBinds, opts.HotkeyOverlay)
@@ -922,6 +935,12 @@ func (c *Compositor) SetStateChanged(fn func()) {
 // environment. The handlers run on the compositor thread.
 func (c *Compositor) SetSpawnHandlers(spawn func([]string) error, spawnSh func(string) error) {
 	c.spawn, c.spawnSh = spawn, spawnSh
+}
+
+// SetSuspendHandler registers what the suspend action and the power key run on
+// the compositor thread. It must not block.
+func (c *Compositor) SetSuspendHandler(fn func()) {
+	c.suspend = fn
 }
 
 // SetSwitchToggleHandler registers the compositor-thread handler for lid and

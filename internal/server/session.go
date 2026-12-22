@@ -60,6 +60,15 @@ func (s *Server) StartDBus(sessionMode bool) {
 			s.c.SetAnnouncer(announcer)
 		}
 	}
+	// Like Niri, a reload does not take or release it.
+	if sessionMode && s.powerKeyLock == nil && !s.cfg.Input.DisablePowerKeyHandling {
+		lock, err := session.InhibitPowerKey()
+		if err != nil {
+			os.Stderr.WriteString("sysc-compositor: " + err.Error() + "\n")
+		} else {
+			s.powerKeyLock = lock
+		}
+	}
 	if s.sessionDBus != nil {
 		return
 	}
