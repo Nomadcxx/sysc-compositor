@@ -29,3 +29,15 @@ func TestStrutsInset(t *testing.T) {
 		t.Errorf("overflowing Inset() = %+v, want %+v", got, want)
 	}
 }
+
+// TestFractionalStrutsKeepWholePixels: the area starts and ends on whole
+// pixels, inside the edges the struts name.
+func TestFractionalStrutsKeepWholePixels(t *testing.T) {
+	got := Struts{Left: 1.5, Right: 0.5, Top: -0.5, Bottom: 2}.Inset(Bounds{X: 10, Width: 100, Height: 50})
+	if want := (Bounds{X: 12, Y: 0, Width: 97, Height: 48}); got != want {
+		t.Errorf("Inset() = %+v, want %+v", got, want)
+	}
+	if got := (Struts{Top: 50000.5}).Inset(Bounds{Width: 1280, Height: 720}); got.Height != 0 || got.Width != 1280 {
+		t.Errorf("a strut past the output leaves %+v, want no height", got)
+	}
+}

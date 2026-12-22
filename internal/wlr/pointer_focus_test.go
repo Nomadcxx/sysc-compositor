@@ -371,7 +371,7 @@ func TestCompositorGrabClearsPointerFocus(t *testing.T) {
 func TestMoveGrabCarriesTheDecorationsWithTheWindow(t *testing.T) {
 	defaults := config.Default()
 	c := newNestedWith(t, Options{Layout: &LayoutOptions{
-		Gaps: defaults.Layout.Gaps, ColumnWidthProportion: defaults.Layout.ColumnWidthProportion,
+		Gaps: decorationWidth(defaults.Layout.Gaps), ColumnWidthProportion: defaults.Layout.ColumnWidthProportion,
 		InsertHint: defaults.Layout.InsertHint,
 		FocusRing: config.FocusRing{Width: 4,
 			ActiveColor: config.Color{R: 1, G: 0.96, B: 0.6, A: 1}, InactiveColor: config.Color{A: 1}},

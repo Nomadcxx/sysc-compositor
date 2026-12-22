@@ -626,7 +626,7 @@ func TestWindowResizeScalesSnapshotWhileLayoutTargetsCommit(t *testing.T) {
 	animations.WindowOpen.Off = true
 	defaults := config.Default()
 	layoutOptions := &LayoutOptions{
-		Gaps: defaults.Layout.Gaps, ColumnWidthProportion: defaults.Layout.ColumnWidthProportion,
+		Gaps: decorationWidth(defaults.Layout.Gaps), ColumnWidthProportion: defaults.Layout.ColumnWidthProportion,
 		FixedColumnWidth: defaults.Layout.FixedColumnWidth, InsertHint: defaults.Layout.InsertHint,
 		FocusRing: config.FocusRing{Width: 4,
 			ActiveColor: config.Color{R: 1, A: 1}, InactiveColor: config.Color{B: 1, A: 1}},

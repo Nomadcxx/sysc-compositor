@@ -22,7 +22,7 @@ func TestBackgroundColorFillsTheOutputBelowTheBackgroundLayer(t *testing.T) {
 		defaults := config.Default().Layout
 		return Options{
 			Animations: config.Animations{Off: true},
-			Layout: &LayoutOptions{Gaps: defaults.Gaps, ColumnWidthProportion: 0.5,
+			Layout: &LayoutOptions{Gaps: decorationWidth(defaults.Gaps), ColumnWidthProportion: 0.5,
 				FocusRing: defaults.FocusRing, Border: defaults.Border, Shadow: defaults.Shadow,
 				TabIndicator: defaults.TabIndicator, BackgroundColor: background,
 				WorkspaceBackgroundColors: map[string]config.Color{config.WorkspaceKey("lit"): green}},
@@ -99,7 +99,7 @@ func TestPlaceWithinBackdropDrawsUnderTheWorkspaceColour(t *testing.T) {
 		defaults := config.Default().Layout
 		return Options{
 			Animations: config.Animations{Off: true},
-			Layout: &LayoutOptions{Gaps: defaults.Gaps, ColumnWidthProportion: 0.5,
+			Layout: &LayoutOptions{Gaps: decorationWidth(defaults.Gaps), ColumnWidthProportion: 0.5,
 				FocusRing: defaults.FocusRing, Border: defaults.Border, Shadow: defaults.Shadow,
 				TabIndicator: defaults.TabIndicator, BackgroundColor: background},
 			LayerRules: []config.LayerRule{{

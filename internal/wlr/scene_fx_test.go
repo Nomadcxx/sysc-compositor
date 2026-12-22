@@ -217,7 +217,7 @@ window-rule {
 		t.Fatal(err)
 	}
 	layout := &LayoutOptions{
-		Gaps: cfg.Layout.Gaps, ColumnWidthProportion: cfg.Layout.ColumnWidthProportion,
+		Gaps: decorationWidth(cfg.Layout.Gaps), ColumnWidthProportion: cfg.Layout.ColumnWidthProportion,
 		FixedColumnWidth: cfg.Layout.FixedColumnWidth, InsertHint: cfg.Layout.InsertHint,
 		FocusRing: cfg.Layout.FocusRing, Shadow: cfg.Layout.Shadow,
 	}
@@ -260,7 +260,7 @@ func TestFullscreenSuppressesWindowAppearance(t *testing.T) {
 	clip := true
 	c := newNestedWith(t, Options{
 		Layout: &LayoutOptions{
-			Gaps: defaults.Layout.Gaps, ColumnWidthProportion: defaults.Layout.ColumnWidthProportion,
+			Gaps: decorationWidth(defaults.Layout.Gaps), ColumnWidthProportion: defaults.Layout.ColumnWidthProportion,
 			InsertHint: defaults.Layout.InsertHint,
 			FocusRing: config.FocusRing{Width: 3,
 				ActiveColor: config.Color{R: 1, A: 1}, InactiveColor: config.Color{B: 1, A: 1}},

@@ -19,7 +19,7 @@ type WorkspaceConfig struct {
 // WorkspaceLayout holds the layout overrides a workspace may set. A nil
 // field means the workspace keeps the value of its output.
 type WorkspaceLayout struct {
-	Gaps                  *int
+	Gaps                  *float64
 	ColumnWidthProportion *float64
 	FixedColumnWidth      *int
 	// WindowsChooseWidth is an empty default-column-width block.
@@ -582,7 +582,7 @@ func (c *Config) workspaceLayout(node *document.Node, prefix string) (*Workspace
 	for _, child := range node.Children {
 		switch nodeName(child) {
 		case "gaps":
-			value, err := intArg(child, 0, 1<<16-1)
+			value, err := rangeArg(child, 0, 1<<16-1)
 			if err != nil {
 				return nil, fmt.Errorf("gaps: %w", err)
 			}
