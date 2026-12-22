@@ -282,3 +282,38 @@ layout {
 		t.Errorf("the centering policy = %+v, want on-overflow", cfg.Layout.CenterFocusedColumn)
 	}
 }
+
+// TestOutputLayoutPartsAreParsed: an output sets its own empty workspace, insert
+// hint and an empty default column width, and none of them warns.
+func TestOutputLayoutPartsAreParsed(t *testing.T) {
+	cfg, err := Parse("output.kdl", []byte(`
+layout {
+    default-column-width {}
+    insert-hint { gradient from="#f00" to="#00f"; }
+}
+output "DP-1" {
+    layout {
+        default-column-width {}
+        empty-workspace-above-first false
+        insert-hint { on; off; color "#ffffff"; }
+    }
+}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Warnings) != 0 {
+		t.Errorf("warnings = %v, want none", cfg.Warnings)
+	}
+	part := cfg.Outputs[0].Layout
+	if !cfg.Layout.WindowsChooseWidth || !part.WindowsChooseWidth ||
+		part.EmptyWorkspaceAboveFirst == nil || *part.EmptyWorkspaceAboveFirst {
+		t.Errorf("layout %+v, output part %+v", cfg.Layout, part)
+	}
+	if hint := cfg.Layout.InsertHint; hint.Gradient == nil {
+		t.Error("the layout's insert hint lost its gradient")
+	}
+	if hint := cfg.Layout.InsertHint.Merged(part.InsertHint); hint.Off || hint.Gradient != nil || hint.Color != (Color{1, 1, 1, 1}) {
+		t.Errorf("merged insert hint = %+v, want plain white and on", hint)
+	}
+}

@@ -40,6 +40,8 @@ type WorkspaceLayout struct {
 	Gaps                  *int
 	ColumnWidthProportion *float64
 	FixedColumnWidth      *int
+	// WindowsChooseWidth opens each window at its own width.
+	WindowsChooseWidth bool
 	// A nil preset list keeps the config's list, an empty one resets to
 	// Niri's default presets.
 	PresetColumnWidths   []layout.PresetSize
@@ -54,6 +56,8 @@ type WorkspaceLayout struct {
 	Struts *layout.Struts
 	// A nil tab space keeps the config's.
 	TabSpace *layout.TabSpace
+	// EmptyWorkspaceAboveFirst is an output's only; nil keeps the config's.
+	EmptyWorkspaceAboveFirst *bool
 }
 
 type outputState struct {
@@ -127,6 +131,8 @@ type Model struct {
 	// emptyWorkspaceAboveFirst keeps an empty workspace above the first one
 	// of every output, Niri's empty-workspace-above-first.
 	emptyWorkspaceAboveFirst bool
+	// windowsChooseWidth is the config-wide empty default-column-width.
+	windowsChooseWidth bool
 	// struts is the config-wide layout.struts; the zero value reserves
 	// nothing and leaves each workspace on its output's full area.
 	struts layout.Struts
@@ -471,8 +477,8 @@ func (m *Model) SetAlwaysCenterSingleColumn(on bool) {
 	m.reapplyWorkspaceLayout()
 }
 
-// SetEmptyWorkspaceAboveFirst sets whether every output keeps an empty
-// workspace above its first one. The outputs add or drop that workspace at
+// SetEmptyWorkspaceAboveFirst sets whether the outputs without their own
+// setting keep an empty workspace above their first one. The outputs add or drop that workspace at
 // once, as Niri's Monitor::update_config does.
 func (m *Model) SetEmptyWorkspaceAboveFirst(on bool) {
 	if m.emptyWorkspaceAboveFirst == on {
@@ -2209,7 +2215,7 @@ func (m *Model) reconcile(out *outputState) {
 	// The empty workspace above the first one is kept, as Niri's
 	// clean_up_workspaces starts after it.
 	first := 0
-	if m.emptyWorkspaceAboveFirst {
+	if m.keepsEmptyAboveFirst(out) {
 		first = 1
 	}
 	for i := len(out.workspaces) - 2; i >= first; i-- {
@@ -2224,7 +2230,7 @@ func (m *Model) reconcile(out *outputState) {
 	if out.workspaces[len(out.workspaces)-1].occupied() {
 		out.workspaces = append(out.workspaces, m.newWorkspace(out))
 	}
-	if m.emptyWorkspaceAboveFirst {
+	if m.keepsEmptyAboveFirst(out) {
 		switch {
 		case out.workspaces[0].occupied():
 			out.workspaces = slices.Insert(out.workspaces, 0, m.newWorkspace(out))

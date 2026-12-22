@@ -12,7 +12,34 @@ func (m *Model) SetOutputLayout(name string, override *WorkspaceLayout) {
 		for _, workspace := range output.workspaces {
 			m.applyWorkspaceLayout(output, workspace)
 		}
+		m.reconcile(output)
 	}
+}
+
+// keepsEmptyAboveFirst reports whether out keeps an empty workspace above its
+// first one: its own setting, else the config-wide one.
+func (m *Model) keepsEmptyAboveFirst(out *outputState) bool {
+	if out.layout != nil && out.layout.EmptyWorkspaceAboveFirst != nil {
+		return *out.layout.EmptyWorkspaceAboveFirst
+	}
+	return m.emptyWorkspaceAboveFirst
+}
+
+// SetWindowsChooseWidth sets whether new windows open at their own width on
+// the workspaces that have no default column width of their own.
+func (m *Model) SetWindowsChooseWidth(on bool) { m.windowsChooseWidth = on }
+
+// WindowsChooseWidth reports whether a new window opens at its own width on a
+// workspace, Niri's empty default-column-width.
+func (m *Model) WindowsChooseWidth(workspaceID uint64) bool {
+	if override := m.workspaceLayout(m.workspaceByID(workspaceID)); override != nil && override.setsColumnWidth() {
+		return override.WindowsChooseWidth
+	}
+	return m.windowsChooseWidth
+}
+
+func (l *WorkspaceLayout) setsColumnWidth() bool {
+	return l.FixedColumnWidth != nil || l.ColumnWidthProportion != nil || l.WindowsChooseWidth
 }
 
 func (base *WorkspaceLayout) merged(over *WorkspaceLayout) *WorkspaceLayout {
@@ -26,8 +53,9 @@ func (base *WorkspaceLayout) merged(over *WorkspaceLayout) *WorkspaceLayout {
 	if over.Gaps != nil {
 		result.Gaps = over.Gaps
 	}
-	if over.FixedColumnWidth != nil || over.ColumnWidthProportion != nil {
+	if over.setsColumnWidth() {
 		result.FixedColumnWidth, result.ColumnWidthProportion = over.FixedColumnWidth, over.ColumnWidthProportion
+		result.WindowsChooseWidth = over.WindowsChooseWidth
 	}
 	if over.PresetColumnWidths != nil {
 		result.PresetColumnWidths = over.PresetColumnWidths

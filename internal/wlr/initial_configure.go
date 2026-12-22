@@ -48,6 +48,8 @@ func (c *Compositor) configureNewWindow(view *toplevelView) {
 	floating := rules.OpensFloating(toplevel.parent != nil,
 		int(toplevel.current.min_height), int(toplevel.current.max_height))
 
+	rules.DefaultColumnWidth = c.openingColumnWidth(rules, workspace.ID, floating)
+
 	bounds := area
 	if !floating {
 		tile, _ := c.model.PreviewWindow(workspace.ID, func(strip *layout.Workspace, id uint64) {
@@ -129,6 +131,16 @@ func setOpeningDisplay(strip *layout.Workspace, id uint64, rules config.WindowRu
 			strip.SetColumnDisplayFor(id, display)
 		}
 	}
+}
+
+// openingColumnWidth is the width a new window opens with: its rules', else for
+// a tiled one its own where the workspace's layout leaves the width to windows.
+// Nil is the layout's default column width.
+func (c *Compositor) openingColumnWidth(rules config.WindowRuleResult, workspaceID uint64, floating bool) *config.PresetSize {
+	if rules.DefaultColumnWidth == nil && !floating && c.model.WindowsChooseWidth(workspaceID) {
+		return &config.PresetSize{WindowChooses: true}
+	}
+	return rules.DefaultColumnWidth
 }
 
 // openingSize is the size the rules give a new window, 0 where they give none

@@ -65,6 +65,24 @@ func TestInitialConfigureCarriesTheTileSize(t *testing.T) {
 		if width, got := client.FirstConfigure(); width != 0 || got != height {
 			t.Errorf("fixed-height window configured %dx%d, want 0x%d", width, got, height)
 		}
+		// An empty default-column-width in the layout: the client is asked for
+		// no width, and its tile is as wide as it chose to be.
+		onCompositor(t, c, func() {
+			c.windowRules = nil
+			c.model.SetWindowsChooseWidth(true)
+		})
+		if err := client.Remap(); err != nil {
+			t.Error(err)
+			return
+		}
+		width, _ := client.FirstConfigure()
+		onCompositor(t, c, func() {
+			window, _ := findWindowSnapshot(c.WorkspaceSnapshot().Windows, view.id)
+			if own := view.geometry().w; width != 0 || window.Tile.Width != own+8 {
+				t.Errorf("own width: configured %d wide, tile %d for a window of %d, want 0 and the window with its border",
+					width, window.Tile.Width, own)
+			}
+		})
 	})
 }
 
