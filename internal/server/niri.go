@@ -62,10 +62,18 @@ type niriHandler struct {
 	// asks first unless skipConfirmation is set.
 	quit            func(skipConfirmation bool)
 	spawn           spawner
+	activationToken func() string
 	snapshot        func() niriSnapshot
 	stream          func(net.Conn)
 	postAction      func(ipc.Action, uint64) error
 	configureOutput func(ipc.OutputRequest) (string, error)
+}
+
+func (h niriHandler) token() string {
+	if h.activationToken == nil {
+		return ""
+	}
+	return h.activationToken()
 }
 
 // niriSnapshot contains only plain Go wire data, never wlroots objects.
@@ -452,9 +460,9 @@ func (h niriHandler) action(a ipc.Action) (ipc.Reply, func()) {
 		// The reply goes out before the dialog opens or the shutdown starts.
 		return ipc.Reply{Ok: ipc.Handled}, func() { h.quit(a.SkipConfirmation) }
 	case "Spawn":
-		err = h.spawn.spawn(a.Command)
+		err = h.spawn.spawn(a.Command, h.token())
 	case "SpawnSh":
-		err = h.spawn.spawnSh(a.ShellCommand)
+		err = h.spawn.spawnSh(a.ShellCommand, h.token())
 	case "SwitchLayout":
 		return h.windowAction(a, 0)
 	case "ToggleOverview", "OpenOverview", "CloseOverview", "ToggleKeyboardShortcutsInhibit", "ScreenshotScreen",

@@ -18,6 +18,9 @@ import (
 // the original RLIMIT_NOFILE in children.
 type spawner struct {
 	environment *spawnEnvironment
+	// scope moves a child into a systemd scope of its own; nil when the
+	// compositor is not a systemd service.
+	scope func(command string, pid int) error
 }
 
 type spawnEnvironment struct {
@@ -81,23 +84,35 @@ func (s spawner) childEnvironment() []string {
 	return env
 }
 
-// spawn starts argv and returns once it is running or has failed to start.
-func (s spawner) spawn(argv []string) error {
+// spawn starts argv and returns once it is running or has failed to start. A
+// token lets the window the command opens take the focus.
+func (s spawner) spawn(argv []string, token string) error {
 	if len(argv) == 0 {
 		return nil
 	}
 	name := expandHome(argv[0])
 	cmd := exec.Command(name, argv[1:]...)
 	cmd.Env = s.childEnvironment()
+	if token != "" {
+		// The last assignment of a name wins.
+		cmd.Env = append(cmd.Env, "XDG_ACTIVATION_TOKEN="+token, "DESKTOP_STARTUP_ID="+token)
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	go func() { _ = cmd.Wait() }()
+	go func() {
+		if s.scope != nil {
+			if err := s.scope(name, cmd.Process.Pid); err != nil {
+				os.Stderr.WriteString("sysc-compositor: spawn " + name + ": " + err.Error() + "\n")
+			}
+		}
+		_ = cmd.Wait()
+	}()
 	return nil
 }
 
-func (s spawner) spawnSh(command string) error {
-	return s.spawn([]string{"sh", "-c", command})
+func (s spawner) spawnSh(command, token string) error {
+	return s.spawn([]string{"sh", "-c", command}, token)
 }
 
 func expandHome(path string) string {

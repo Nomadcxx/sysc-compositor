@@ -146,3 +146,53 @@ func TestFixedHeightWindowOpensFloating(t *testing.T) {
 		check("resizable", false)
 	})
 }
+
+// TestActivationTokenFocusesOverAFullscreenWindow: a new window leaves the
+// focus with an active fullscreen window, unless it was spawned with a token.
+func TestActivationTokenFocusesOverAFullscreenWindow(t *testing.T) {
+	requireTools(t, "foot")
+	c := newNested(t)
+	mapped := make(chan struct{}, 4)
+	c.viewMapped = func(*toplevelView) { mapped <- struct{}{} }
+	runTools(t, c, func(tool func(string, ...string) *exec.Cmd) {
+		client := startIdentified(t, c, "fullscreen.window")
+		if client == nil {
+			return
+		}
+		defer client.Close()
+		<-mapped
+		token := ""
+		onCompositor(t, c, func() {
+			if view := c.viewByAppID("fullscreen.window"); view == nil || !c.SetFullscreen(view.id, true) {
+				t.Error("the first window did not go fullscreen")
+			}
+			var err error
+			if token, err = c.CreateActivationToken(); err != nil {
+				t.Error(err)
+			}
+		})
+		open := func(appID, token, want string) {
+			t.Helper()
+			foot := tool("foot", "--app-id="+appID, "sleep", "20")
+			foot.Env = append(foot.Env, "XDG_ACTIVATION_TOKEN="+token)
+			if err := foot.Start(); err != nil {
+				t.Error(err)
+				return
+			}
+			t.Cleanup(func() { _ = foot.Process.Kill(); _ = foot.Wait() })
+			select {
+			case <-mapped:
+			case <-time.After(5 * time.Second):
+				t.Errorf("%s did not map", appID)
+				return
+			}
+			onCompositor(t, c, func() {
+				if view := c.focusedView; view == nil || cString(view.toplevel.app_id) != want {
+					t.Errorf("after %s opened, the focused window is %v, want %s", appID, view, want)
+				}
+			})
+		}
+		open("plain", "", "fullscreen.window")
+		open("activated", token, "activated")
+	})
+}

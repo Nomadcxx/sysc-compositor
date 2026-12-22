@@ -98,10 +98,26 @@ func New(load config.LoadResult, path config.Path, configLoadFailed bool) (*Serv
 	}
 	s.configureX11()
 	s.spawn = newSpawner(c.SocketName(), s.NiriSocket(), cfg.Environment, cfg.Cursor, s.Display())
-	c.SetSpawnHandlers(s.spawn.spawn, s.spawn.spawnSh)
+	if os.Getenv("NOTIFY_SOCKET") != "" {
+		s.spawn.scope = session.StartScope
+	}
+	c.SetSpawnHandlers(
+		func(argv []string) error { return s.spawn.spawn(argv, s.activationToken()) },
+		func(command string) error { return s.spawn.spawnSh(command, s.activationToken()) })
 	c.SetScreenshotHandler(func(path *string) { s.state.publishScreenshotCaptured(s.events, path) })
 	c.SetSwitchToggleHandler(s.handleSwitchToggle)
 	return s, nil
+}
+
+// activationToken is the token a user's spawn carries, so that the window it
+// opens takes the focus. It runs on the compositor thread. The command still
+// starts without one.
+func (s *Server) activationToken() string {
+	token, err := s.c.CreateActivationToken()
+	if err != nil {
+		os.Stderr.WriteString("sysc-compositor: activation token: " + err.Error() + "\n")
+	}
+	return token
 }
 
 func (s *Server) configureX11() {
@@ -273,6 +289,16 @@ func (s *Server) Run() error {
 			},
 			quit:  func(skip bool) { _ = s.c.Post(func() { s.c.Quit(skip) }) },
 			spawn: s.spawn, snapshot: s.state.snapshot,
+			activationToken: func() string {
+				var token string
+				if err := (controlSeat{c: s.c, stopping: s.stopping}).call(func() error {
+					token = s.activationToken()
+					return nil
+				}); err != nil {
+					return ""
+				}
+				return token
+			},
 			stream: func(conn net.Conn) { s.state.serveEventStream(s.events, conn) },
 			postAction: func(action ipc.Action, workspaceID uint64) error {
 				return s.c.Post(func() {
@@ -544,10 +570,10 @@ func (s *Server) Run() error {
 	s.startConfigWatcher()
 	// Niri runs spawn-at-startup, then spawn-sh-at-startup (src/main.rs).
 	for _, argv := range s.cfg.SpawnAtStartup {
-		s.startup(s.spawn.spawn(argv))
+		s.startup(s.spawn.spawn(argv, ""))
 	}
 	for _, command := range s.cfg.SpawnShAtStartup {
-		s.startup(s.spawn.spawnSh(command))
+		s.startup(s.spawn.spawnSh(command, ""))
 	}
 	return s.c.Run()
 }
