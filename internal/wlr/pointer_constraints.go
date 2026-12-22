@@ -117,7 +117,13 @@ func (c *Compositor) pointerMotion(device *C.struct_wlr_input_device, timeMsec C
 	dx, dy, udx, udy float64) {
 	C.wlr_relative_pointer_manager_v1_send_relative_motion(c.relativePointer, c.seat,
 		C.uint64_t(timeMsec)*1000, C.double(dx), C.double(dy), C.double(udx), C.double(udy))
+	c.pointerActivity()
 	dx, dy = c.constrainDelta(dx, dy)
+	follow := c.mouseMayMoveFocus()
+	var before pointerTarget
+	if follow {
+		before = c.pointerTarget()
+	}
 	if dx != 0 || dy != 0 {
 		C.wlr_cursor_move(c.cursor, device, C.double(dx), C.double(dy))
 		c.damageCapturePointers()
@@ -127,6 +133,9 @@ func (c *Compositor) pointerMotion(device *C.struct_wlr_input_device, timeMsec C
 	}
 	if c.switcherMotion() {
 		return
+	}
+	if follow {
+		c.focusFollowsPointer(before)
 	}
 	c.processCursorMotion(timeMsec)
 	c.updatePointerConstraint()

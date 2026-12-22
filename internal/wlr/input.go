@@ -926,6 +926,10 @@ func (c *Compositor) processCursorMotion(time C.uint32_t) {
 		return
 	}
 	surface, sx, sy := c.surfaceAt(float64(c.cursor.x), float64(c.cursor.y))
+	if c.pointerHiding.hidden && surface != nil && !bool(C.wlr_seat_pointer_surface_has_focus(c.seat, surface)) {
+		// Nothing hovers under a pointer that nobody sees.
+		surface = nil
+	}
 	if surface == nil {
 		C.wlr_seat_pointer_notify_clear_focus(c.seat)
 		c.showDefaultImage()
@@ -954,7 +958,9 @@ func (c *Compositor) showDefaultImage() {
 	if c.xcursorManager == nil {
 		return
 	}
-	C.sysc_default_image(c.cursor, c.xcursorManager)
+	if !c.pointerHiding.hidden {
+		C.sysc_default_image(c.cursor, c.xcursorManager)
+	}
 	changed := c.drawnImage != "default"
 	c.drawnImage = "default"
 	if changed {
@@ -993,9 +999,11 @@ func (c *Compositor) showCursorImage(name string) {
 	if c.xcursorManager == nil {
 		return
 	}
-	image := C.CString(name)
-	C.sysc_named_image(c.cursor, c.xcursorManager, image)
-	C.free(unsafe.Pointer(image))
+	if !c.pointerHiding.hidden {
+		image := C.CString(name)
+		C.sysc_named_image(c.cursor, c.xcursorManager, image)
+		C.free(unsafe.Pointer(image))
+	}
 	changed := c.drawnImage != name
 	c.drawnImage = name
 	if changed {
@@ -1005,8 +1013,10 @@ func (c *Compositor) showCursorImage(name string) {
 
 func (c *Compositor) restoreCursorImage() {
 	if c.cursorClientSet {
-		C.sysc_restore_client_image(c.cursor, c.cursorSurface,
-			C.int(c.cursorHotspotX), C.int(c.cursorHotspotY))
+		if !c.pointerHiding.hidden {
+			C.sysc_restore_client_image(c.cursor, c.cursorSurface,
+				C.int(c.cursorHotspotX), C.int(c.cursorHotspotY))
+		}
 		c.drawnImage = ""
 		c.damageCapturePointers()
 		return
@@ -1024,6 +1034,7 @@ func (c *Compositor) handleCursorButton(data unsafe.Pointer) {
 	if !c.pointerInputAllowed(event.pointer, event.state == C.WL_POINTER_BUTTON_STATE_PRESSED) {
 		return
 	}
+	c.pointerActivity()
 	if c.mouseBinds(uint32(event.button), event.state == C.WL_POINTER_BUTTON_STATE_PRESSED) {
 		return
 	}
@@ -1178,6 +1189,7 @@ func (c *Compositor) handleCursorAxis(data unsafe.Pointer) {
 	if !c.pointerInputAllowed(event.pointer, true) {
 		return
 	}
+	c.pointerActivity()
 	c.hideExitDialog()
 	c.hideHotkeyOverlay()
 	// Niri treats a continuous scroll, such as a trackpoint's, as a touchpad's.
@@ -1733,6 +1745,9 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 	// wlroots clears a seat's pointer focus when the surface is destroyed,
 	// never on unmap, and a destroyed toplevel unmaps first.
 	add(unsafe.Pointer(&toplevel.base.surface.events.unmap), func(unsafe.Pointer) {
+		if c.focusedView == view {
+			defer c.warpPointerToFocus(false)
+		}
 		c.forgetResizeRequest(view)
 		c.rememberCaptureNodes(view)
 		c.closeWindowCaptureSources(view)
@@ -1832,6 +1847,7 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 			}
 			if c.opensFocused(view, takesFocus) {
 				c.focusView(view)
+				c.warpPointerToFocus(false)
 			} else if previousFocus != 0 && previousFocus != view.id {
 				// The new window took the model's focus when it mapped, so the
 				// window that had it gets it back.
@@ -1870,6 +1886,9 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 func (c *Compositor) handleRequestSetCursor(data unsafe.Pointer) {
 	event := (*C.struct_wlr_seat_pointer_request_set_cursor_event)(data)
 	if C.sysc_set_cursor_from_seat(c.cursor, c.seat, event) {
+		if c.pointerHiding.hidden {
+			C.wlr_cursor_unset_image(c.cursor)
+		}
 		c.drop(c.cursorSurfaceCommit)
 		c.cursorSurfaceCommit = nil
 		if c.cursorSurfaceDestroy != nil {

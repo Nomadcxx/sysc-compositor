@@ -248,6 +248,8 @@ func (c *Compositor) tabletProximity(tool *tabletTool, event *C.struct_wlr_table
 		c.tabletMove(tool, event.time_msec)
 		return
 	}
+	c.tabletInRange = false
+	c.pointerActivity()
 	c.tabletRelease(tool, event.time_msec)
 	// Niri moves the pointer to the pen, so pointer focus resumes where the
 	// pen left rather than where the mouse last was.
@@ -277,6 +279,8 @@ func (c *Compositor) tabletAxis(tool *tabletTool, event *C.struct_wlr_tablet_too
 // tabletMove takes the pen to its mapped point. A tablet-aware surface with
 // no compositor UI over it gets the tool; anything else gets pointer motion.
 func (c *Compositor) tabletMove(tool *tabletTool, timeMsec C.uint32_t) {
+	c.tabletInRange = true
+	c.pointerActivity()
 	x, y := c.tabletLayoutPoint(tool)
 	C.wlr_cursor_warp_closest(c.cursor, nil, C.double(x), C.double(y))
 	c.damageCapturePointers()

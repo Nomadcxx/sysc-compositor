@@ -577,6 +577,9 @@ func (c *Compositor) handleKeyboardKeyFrom(keyboard *C.struct_wlr_keyboard, supp
 		if c.keyboardMonitor != nil && c.a11yConsumedKey(keyboard, suppressed, event) {
 			return
 		}
+		if event.state == C.WL_KEYBOARD_KEY_STATE_PRESSED {
+			c.hidePointerForTyping()
+		}
 	}
 	if event.state == C.WL_KEYBOARD_KEY_STATE_PRESSED {
 		// Niri closes the hotkey overlay after the press is handled, so a
@@ -841,6 +844,7 @@ func (c *Compositor) modifierActive(modifier bind.Modifier) bool {
 }
 
 func (c *Compositor) executeBindAction(action bind.Action) {
+	defer c.warpAfter(action.Name)()
 	if c.runSwitcherAction(action) {
 		return
 	}

@@ -159,6 +159,10 @@ type Compositor struct {
 	workspaceAutoBackAndForth  bool
 	disablePowerKeyHandling    bool
 	trackLayoutWindow          bool
+	focusFollowsMouse          *config.FocusFollowsMouse
+	warpMouseToFocus           *config.WarpMouseToFocus
+	pointerHiding              pointerHiding
+	tabletInRange              bool
 	surfaceLayouts             map[unsafe.Pointer]*surfaceLayout
 	suspend                    func()
 	knownOutputs               map[string]config.OutputName
@@ -443,6 +447,12 @@ type Options struct {
 	DisablePowerKeyHandling   bool
 	// TrackLayoutWindow gives each window its own keyboard layout.
 	TrackLayoutWindow bool
+	// FocusFollowsMouse and WarpMouseToFocus are nil when they are off.
+	FocusFollowsMouse *config.FocusFollowsMouse
+	WarpMouseToFocus  *config.WarpMouseToFocus
+	// HideCursorAfterInactive is nil when the pointer never hides by itself.
+	HideCursorWhenTyping    bool
+	HideCursorAfterInactive *time.Duration
 	// Numlock turns Num Lock on at startup; a reload leaves the key alone.
 	Numlock      bool
 	Keyboard     Keyboard
@@ -547,6 +557,8 @@ func NewWith(opts Options) (*Compositor, error) {
 	c.workspaceAutoBackAndForth = opts.WorkspaceAutoBackAndForth
 	c.disablePowerKeyHandling = opts.DisablePowerKeyHandling
 	c.trackLayoutWindow = opts.TrackLayoutWindow
+	c.focusFollowsMouse, c.warpMouseToFocus = opts.FocusFollowsMouse, opts.WarpMouseToFocus
+	c.configurePointerHiding(opts.HideCursorWhenTyping, opts.HideCursorAfterInactive)
 	c.blurConfig = opts.Blur
 	c.screenshotPattern = opts.ScreenshotPath
 	c.hotkeyOverlay.open = opts.ShowHotkeyOverlayAtStartup
@@ -881,6 +893,8 @@ func (c *Compositor) Reconfigure(opts Options) error {
 	c.workspaceAutoBackAndForth = opts.WorkspaceAutoBackAndForth
 	c.disablePowerKeyHandling = opts.DisablePowerKeyHandling
 	c.trackLayoutWindow = opts.TrackLayoutWindow
+	c.focusFollowsMouse, c.warpMouseToFocus = opts.FocusFollowsMouse, opts.WarpMouseToFocus
+	c.configurePointerHiding(opts.HideCursorWhenTyping, opts.HideCursorAfterInactive)
 	c.screenshotPattern = opts.ScreenshotPath
 	c.configureSwitcher(*opts.RecentWindows)
 	c.configureHotkeyOverlay(opts.OverlayBinds, opts.HotkeyOverlay)
@@ -1092,6 +1106,7 @@ func (c *Compositor) Destroy() {
 	c.pointerDevices = nil
 	c.pointerKinds = nil
 	c.keyboardDevices = nil
+	c.configurePointerHiding(false, nil)
 	c.suppressedKeys = nil
 	c.keyboardRoutes = nil
 	c.pointerButtons = nil

@@ -43,6 +43,9 @@ import (
 // cursor's own image private, so this redraws what the compositor set: a
 // theme image by name, or the client's cursor surface.
 func (c *Compositor) pointerImage(scale float64) (img *image.RGBA, hotspot image.Point, ok bool) {
+	if c.pointerHiding.hidden {
+		return nil, image.Point{}, false
+	}
 	if c.drawnImage != "" && c.xcursorManager != nil {
 		name := C.CString(c.drawnImage)
 		defer C.free(unsafe.Pointer(name))

@@ -204,7 +204,7 @@ func (c *Compositor) FocusMonitorDirection(direction string) bool {
 }
 
 func (c *Compositor) warpCursorToOutput(name string) {
-	if c.cursor == nil {
+	if c.cursor == nil || c.warpPointerToFocus(true) {
 		return
 	}
 	for pointer := range c.sceneOutputs {

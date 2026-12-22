@@ -36,6 +36,10 @@ func compositorOptions(cfg *config.Config, locale *config.Keyboard) wlr.Options 
 		ConfigNotification:        cfg.ConfigNotification,
 		WorkspaceAutoBackAndForth: cfg.Input.WorkspaceAutoBackAndForth,
 		DisablePowerKeyHandling:   cfg.Input.DisablePowerKeyHandling,
+		FocusFollowsMouse:         cfg.Input.FocusFollowsMouse,
+		WarpMouseToFocus:          cfg.Input.WarpMouseToFocus,
+		HideCursorWhenTyping:      cfg.Cursor.HideWhenTyping,
+		HideCursorAfterInactive:   cfg.Cursor.HideAfterInactive,
 		TrackLayoutWindow:         k.TrackLayoutWindow, Numlock: k.Numlock,
 		Keyboard: wlr.Keyboard{
 			Rules: k.Rules, Model: k.Model, Layout: k.Layout, Variant: k.Variant, Options: k.Options,

@@ -429,6 +429,7 @@ func (c *Compositor) touchUIDown(source unsafe.Pointer, id int32, timeMsec C.uin
 
 // touchUIMove drags the pointer with the finger.
 func (c *Compositor) touchUIMove(timeMsec C.uint32_t, lx, ly float64) {
+	c.pointerActivity()
 	C.wlr_cursor_warp_closest(c.cursor, nil, C.double(lx), C.double(ly))
 	c.damageCapturePointers()
 	if c.shotUIMotion() || c.switcherMotion() {
