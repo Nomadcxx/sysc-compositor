@@ -38,6 +38,10 @@ static void sysc_fake_key(struct wlr_keyboard *kb, uint32_t time, uint32_t keyco
 	wlr_keyboard_notify_key(kb, &event);
 }
 
+static bool sysc_fake_numlock(struct wlr_keyboard *kb) {
+	return xkb_state_mod_name_is_active(kb->xkb_state, XKB_MOD_NAME_NUM, XKB_STATE_MODS_LOCKED) > 0;
+}
+
 static void sysc_fake_keyboard_layout(struct wlr_keyboard *kb, uint32_t index) {
 	wlr_keyboard_notify_modifiers(kb, kb->modifiers.depressed, kb->modifiers.latched,
 		kb->modifiers.locked, index);
@@ -81,6 +85,34 @@ func newDetachedFakeKeyboard(k Keyboard) (*fakeKeyboard, error) {
 		return nil, errors.New("fake keyboard: the keymap could not be set")
 	}
 	return &fakeKeyboard{kb: kb}, nil
+}
+
+// newDetachedKeyboardGroup is the user seat's keyboard group with no seat or
+// compositor behind it, for tests of the state its keyboards share.
+func newDetachedKeyboardGroup(k Keyboard, numlock bool) (*Compositor, error) {
+	keymap, err := compileKeymap(k)
+	if err != nil {
+		return nil, err
+	}
+	defer C.xkb_keymap_unref(keymap)
+	c := &Compositor{keyboardDevices: map[unsafe.Pointer]bool{}}
+	if err := c.createKeyboardGroup(keymap, k, numlock); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func (c *Compositor) joinFakeKeyboard() *fakeKeyboard {
+	kb := C.sysc_fake_keyboard_create()
+	if kb == nil || !c.addKeyboard(kb) {
+		return nil
+	}
+	c.keyboardDevices[unsafe.Pointer(&kb.base)] = true
+	return &fakeKeyboard{kb: kb}
+}
+
+func (c *Compositor) groupState() (numlock bool, layout int) {
+	return bool(C.sysc_fake_numlock(c.keyboard)), int(c.keyboard.modifiers.group)
 }
 
 func (f *fakeKeyboard) switchLayout(index uint32) {

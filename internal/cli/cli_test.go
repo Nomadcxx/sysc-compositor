@@ -468,7 +468,6 @@ func TestValidateParsesConfigWithoutRunningStartup(t *testing.T) {
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.kdl")
 	marker := filepath.Join(dir, "startup-ran")
-	// suspend is the one Niri bind action not applied yet (sysc-2460).
 	source := fmt.Sprintf("spawn-sh-at-startup %q\nbinds {\n    Mod+Q { close-window; }\n    Mod+T { suspend; }\n}\n", "touch "+marker)
 	if err := os.WriteFile(configPath, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
@@ -486,25 +485,20 @@ func TestValidateParsesConfigWithoutRunningStartup(t *testing.T) {
 	if !strings.Contains(stdout.String(), "valid") {
 		t.Errorf("validate output %q does not confirm the config", stdout.String())
 	}
-	if strings.Contains(stderr.String(), "section `binds`") {
-		t.Errorf("validate warnings %q call the applied binds section unapplied", stderr.String())
-	}
-	if !strings.Contains(stderr.String(), "bind actions are accepted but not applied yet: suspend\n") {
-		t.Errorf("validate warnings %q do not identify the unapplied bind action", stderr.String())
+	if stderr.Len() != 0 {
+		t.Errorf("validate warned %q about applied binds", stderr.String())
 	}
 }
 
-func TestReportConfigGapsNamesUnappliedActions(t *testing.T) {
+func TestReportConfigGapsNamesUnappliedSections(t *testing.T) {
 	cfg := &config.Config{
 		Warnings:         []string{"blur"},
-		UnappliedActions: []string{"maximize-column", "set-column-width"},
 		NiriCommandBinds: []string{"Mod+Z"},
 	}
 	var stderr bytes.Buffer
 	reportConfigGaps("sysc-compositor", cfg, &stderr)
 	for _, want := range []string{
 		"config section `blur` is accepted but not applied yet",
-		"bind actions are accepted but not applied yet: maximize-column, set-column-width",
 		"these run `niri`, which is not part of sysc-compositor",
 	} {
 		if !strings.Contains(stderr.String(), want) {

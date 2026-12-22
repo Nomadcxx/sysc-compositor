@@ -403,14 +403,14 @@ func (c *Compositor) shotUIKey(keycode uint32) (bind.Binding, bool) {
 const shotMoveStep = 50
 
 // runShotBinding is Niri's allowed_during_screenshot for the actions built
-// here: quit and monitor power run as usual, and the column, window and
+// here: quit, suspend and monitor power run as usual, and the column, window and
 // monitor moves move the selection instead.
 func (c *Compositor) runShotBinding(binding bind.Binding) {
 	for _, action := range binding.Actions {
 		switch action.Name {
 		case bind.ActionQuit:
 			c.Quit(action.SkipConfirmation)
-		case bind.ActionPowerOffMonitors, bind.ActionPowerOnMonitors:
+		case bind.ActionPowerOffMonitors, bind.ActionPowerOnMonitors, bind.ActionSuspend:
 			c.executeBindAction(action)
 		case bind.ActionSetWindowWidth, bind.ActionSetColumnWidth:
 			c.setShotSize(action.Size, true)

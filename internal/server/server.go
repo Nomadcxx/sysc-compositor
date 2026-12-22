@@ -32,6 +32,7 @@ type Server struct {
 	configSources []string
 	configWatcher *config.Watcher
 	sessionDBus   *session.DBus
+	powerKeyLock  *os.File
 	screenSaver   *session.ScreenSaver
 	keyMonitor    *session.KeyboardMonitor
 	announcer     sessionAnnouncer
@@ -106,6 +107,13 @@ func New(load config.LoadResult, path config.Path, configLoadFailed bool) (*Serv
 		func(command string) error { return s.spawn.spawnSh(command, s.activationToken()) })
 	c.SetScreenshotHandler(func(path *string) { s.state.publishScreenshotCaptured(s.events, path) })
 	c.SetSwitchToggleHandler(s.handleSwitchToggle)
+	c.SetSuspendHandler(func() {
+		go func() {
+			if err := session.Suspend(); err != nil {
+				os.Stderr.WriteString("sysc-compositor: " + err.Error() + "\n")
+			}
+		}()
+	})
 	return s, nil
 }
 
@@ -611,6 +619,10 @@ func (s *Server) Destroy() {
 		s.c.SetKeyboardMonitor(nil)
 		s.keyMonitor.Close()
 		s.keyMonitor = nil
+	}
+	if s.powerKeyLock != nil {
+		_ = s.powerKeyLock.Close()
+		s.powerKeyLock = nil
 	}
 	if s.sessionDBus != nil {
 		s.sessionDBus.Close()

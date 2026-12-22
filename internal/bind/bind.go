@@ -129,6 +129,7 @@ const (
 	ActionToggleKeyboardShortcutsInhibit = "toggle-keyboard-shortcuts-inhibit"
 	ActionPowerOffMonitors               = "power-off-monitors"
 	ActionPowerOnMonitors                = "power-on-monitors"
+	ActionSuspend                        = "suspend"
 	ActionScreenshotScreen               = "screenshot-screen"
 	ActionScreenshotWindow               = "screenshot-window"
 	ActionScreenshot                     = "screenshot"
@@ -377,7 +378,7 @@ func ParseAction(name string, args []string) (Action, bool, error) {
 		ActionFocusFloating, ActionFocusTiling, ActionSwitchFocusFloatingAndTiling,
 		ActionFullscreenWindow, ActionToggleWindowedFullscreen,
 		ActionToggleOverview, ActionOpenOverview, ActionCloseOverview,
-		ActionToggleKeyboardShortcutsInhibit, ActionPowerOffMonitors, ActionPowerOnMonitors,
+		ActionToggleKeyboardShortcutsInhibit, ActionPowerOffMonitors, ActionPowerOnMonitors, ActionSuspend,
 		ActionScreenshotScreen, ActionScreenshotWindow, ActionScreenshot, ActionQuit, ActionShowHotkeyOverlay,
 		ActionSetDynamicCastWindow, ActionClearDynamicCastTarget:
 		if len(args) != 0 {
@@ -562,7 +563,7 @@ func IsSupportedAction(name string) bool {
 		ActionFocusFloating, ActionFocusTiling, ActionSwitchFocusFloatingAndTiling,
 		ActionFullscreenWindow, ActionToggleWindowedFullscreen,
 		ActionToggleOverview, ActionOpenOverview, ActionCloseOverview,
-		ActionToggleKeyboardShortcutsInhibit, ActionPowerOffMonitors, ActionPowerOnMonitors,
+		ActionToggleKeyboardShortcutsInhibit, ActionPowerOffMonitors, ActionPowerOnMonitors, ActionSuspend,
 		ActionScreenshotScreen, ActionScreenshotWindow, ActionScreenshot, ActionQuit, ActionShowHotkeyOverlay,
 		ActionSetDynamicCastWindow, ActionSetDynamicCastMonitor, ActionClearDynamicCastTarget,
 		ActionSetWorkspaceName, ActionUnsetWorkspaceName,

@@ -167,17 +167,15 @@ func TestFailedExplicitConfigReloadKeepsActiveRoot(t *testing.T) {
 	}
 }
 
-func TestReportConfigGapsNamesUnappliedActions(t *testing.T) {
+func TestReportConfigGapsNamesUnappliedSections(t *testing.T) {
 	cfg := &config.Config{
 		Warnings:         []string{"blur"},
-		UnappliedActions: []string{"maximize-column", "set-column-width"},
 		NiriCommandBinds: []string{"Mod+Z"},
 	}
 	var stderr bytes.Buffer
 	reportConfigGaps(cfg, &stderr)
 	for _, want := range []string{
 		"config section `blur` is accepted but not applied yet",
-		"bind actions are accepted but not applied yet, so these binds do nothing: maximize-column, set-column-width",
 		"these run `niri`, which is not part of sysc-compositor",
 	} {
 		if !strings.Contains(stderr.String(), want) {

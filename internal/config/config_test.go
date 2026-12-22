@@ -108,21 +108,25 @@ binds { }
 	}
 }
 
-func TestParseReportsUnappliedBindActions(t *testing.T) {
-	cfg, err := Parse("bindings.kdl", []byte(`
-binds {
-    Mod+Q { close-window; spawn "kitty"; }
-    Mod+W { suspend; }
+func TestSuspendBindAndPowerKeySetting(t *testing.T) {
+	cfg, err := Parse("suspend.kdl", []byte(`
+input {
+    disable-power-key-handling
+    keyboard { numlock; track-layout "window"; }
 }
+binds { Mod+W { suspend; }; }
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(cfg.UnappliedActions, []string{"suspend"}) {
-		t.Fatalf("unapplied actions = %q, want unique action names in source order", cfg.UnappliedActions)
+	if len(cfg.Binds) != 1 || cfg.Binds[0].Actions[0].Name != "suspend" {
+		t.Errorf("binds = %+v, want suspend", cfg.Binds)
 	}
-	if len(cfg.Binds) != 1 || len(cfg.Binds[0].Actions) != 2 {
-		t.Fatalf("applied binds = %+v, want only the supported close and spawn actions", cfg.Binds)
+	if !cfg.Input.DisablePowerKeyHandling || !cfg.Keyboard.Numlock || !cfg.Keyboard.TrackLayoutWindow {
+		t.Errorf("input = %+v, keyboard = %+v", cfg.Input, cfg.Keyboard)
+	}
+	if len(cfg.Warnings) != 0 {
+		t.Errorf("warnings = %q, want none", cfg.Warnings)
 	}
 }
 
@@ -165,9 +169,6 @@ binds {
 	if len(cfg.Binds) != 5 || cfg.Binds[1].Actions[0].Args[0] != "kitty" || cfg.Binds[3].Actions[0].WorkspaceIndex != 1 ||
 		cfg.Binds[4].Actions[0].Name != "toggle-overview" {
 		t.Errorf("applied binds = %+v", cfg.Binds)
-	}
-	if len(cfg.UnappliedActions) != 0 {
-		t.Errorf("unapplied actions = %q, want none", cfg.UnappliedActions)
 	}
 }
 
@@ -833,9 +834,6 @@ binds {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.UnappliedActions) != 0 {
-		t.Fatalf("unapplied actions = %v, want none", cfg.UnappliedActions)
-	}
 	if len(cfg.Binds) != 6 {
 		t.Fatalf("bind count = %d, want 6: %+v", len(cfg.Binds), cfg.Binds)
 	}
@@ -864,8 +862,8 @@ binds {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.UnappliedActions) != 0 || len(cfg.Binds) != 2 {
-		t.Fatalf("relative workspace binds = %+v, unapplied = %v; want two applied actions", cfg.Binds, cfg.UnappliedActions)
+	if len(cfg.Binds) != 2 {
+		t.Fatalf("relative workspace binds = %+v; want two", cfg.Binds)
 	}
 	if got := cfg.Binds[0].Actions[0]; got.Name != "move-column-to-workspace-down" || got.Focus {
 		t.Errorf("move-column-to-workspace-down = %+v, want focus=false", got)
@@ -1393,8 +1391,8 @@ binds {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Binds) != 2 || len(cfg.UnappliedActions) != 0 {
-		t.Fatalf("binds = %+v, unapplied = %q", cfg.Binds, cfg.UnappliedActions)
+	if len(cfg.Binds) != 2 {
+		t.Fatalf("binds = %+v", cfg.Binds)
 	}
 	if cfg.Binds[0].IgnoresInhibit {
 		t.Error("a bind without allow-inhibiting ignores inhibitors, want it inhibitable")
@@ -1438,7 +1436,7 @@ binds {
 		t.Fatal(err)
 	}
 	if len(cfg.Binds) != 2 {
-		t.Fatalf("binds = %+v, unapplied = %q", cfg.Binds, cfg.UnappliedActions)
+		t.Fatalf("binds = %+v", cfg.Binds)
 	}
 	if a := cfg.Binds[0].Actions[0]; !a.WriteToDisk || !a.ShowPointer {
 		t.Errorf("default screenshot-screen = %+v, want write-to-disk and show-pointer true", a)
@@ -1454,7 +1452,7 @@ func TestScreenshotWindowBindDefaultsHideThePointer(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(cfg.Binds) != 1 {
-		t.Fatalf("binds = %+v, unapplied = %q", cfg.Binds, cfg.UnappliedActions)
+		t.Fatalf("binds = %+v", cfg.Binds)
 	}
 	if a := cfg.Binds[0].Actions[0]; !a.WriteToDisk || a.ShowPointer {
 		t.Errorf("screenshot-window = %+v, want write-to-disk true and show-pointer false as in Niri", a)
@@ -1467,7 +1465,7 @@ func TestScreenshotBindTakesShowPointerOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(cfg.Binds) != 1 || cfg.Binds[0].Actions[0].ShowPointer {
-		t.Fatalf("binds = %+v, unapplied = %q", cfg.Binds, cfg.UnappliedActions)
+		t.Fatalf("binds = %+v", cfg.Binds)
 	}
 	if _, err := Parse("shot.kdl", []byte("binds {\n    Print { screenshot write-to-disk=false; }\n}\n")); err == nil {
 		t.Error("screenshot took write-to-disk, which Niri's screenshot action does not have")
@@ -1484,8 +1482,8 @@ binds {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Binds) != 2 || len(cfg.UnappliedActions) != 0 {
-		t.Fatalf("binds = %+v, unapplied = %q", cfg.Binds, cfg.UnappliedActions)
+	if len(cfg.Binds) != 2 {
+		t.Fatalf("binds = %+v", cfg.Binds)
 	}
 	if a := cfg.Binds[0].Actions[0]; a.Name != "quit" || a.SkipConfirmation {
 		t.Errorf("quit = %+v, want the confirmation", a)
@@ -1677,7 +1675,7 @@ func TestDefaultConfigNavigationBindsApply(t *testing.T) {
 	}
 	for _, name := range []string{"focus-workspace-down", "focus-workspace-up", "move-workspace-down", "move-workspace-up"} {
 		if !bound[name] {
-			t.Errorf("default config's key bind for %s was not applied (unapplied: %v)", name, cfg.UnappliedActions)
+			t.Errorf("default config's key bind for %s was not applied", name)
 		}
 	}
 }
@@ -1692,9 +1690,6 @@ binds {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.UnappliedActions) != 0 {
-		t.Fatalf("unapplied actions = %v, want scroll and mouse binds applied", cfg.UnappliedActions)
-	}
 	var wheel *Binding
 	for i := range cfg.Binds {
 		if cfg.Binds[i].Chord.Key == "WheelScrollDown" {
@@ -1707,22 +1702,6 @@ binds {
 	}
 	if _, err := Parse("bad.kdl", []byte("binds {\n    Mod+T cooldown-ms=-1 { spawn \"foot\"; }\n}\n")); err == nil {
 		t.Fatal("cooldown-ms=-1 parsed")
-	}
-
-	data, err := os.ReadFile(niriDefaultConfig)
-	if err != nil {
-		t.Skipf("Niri's default config is not available: %v", err)
-	}
-	cfg, err = Parse("default-config.kdl", data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	part1 := []string{"focus-workspace-down", "focus-workspace-up", "move-column-to-workspace-down",
-		"move-column-to-workspace-up", "focus-column-right", "focus-column-left", "move-column-right", "move-column-left"}
-	for _, name := range cfg.UnappliedActions {
-		if slices.Contains(part1, name) {
-			t.Errorf("default config still leaves %s unapplied", name)
-		}
 	}
 }
 

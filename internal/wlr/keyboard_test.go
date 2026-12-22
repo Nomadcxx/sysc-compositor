@@ -490,3 +490,108 @@ func TestBindKeysIgnoreShiftAndLayoutAsNiri(t *testing.T) {
 	// An ASCII keysym on the current layout is kept.
 	expect(keySlash, "period", true)
 }
+
+// TestKeyboardsKeepTheGroupsNumLockAndLayout: Num Lock from the config and a
+// layout chosen by the compositor hold when a key of any keyboard changes the
+// modifiers, on one that joins later too.
+func TestKeyboardsKeepTheGroupsNumLockAndLayout(t *testing.T) {
+	const leftShift = 42
+	c, err := newDetachedKeyboardGroup(Keyboard{Layout: "us,de"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.destroyKeyboardGroup()
+	first := c.joinFakeKeyboard()
+	if first == nil {
+		t.Fatal("the first keyboard did not join")
+	}
+	defer first.remove()
+	check := func(step string, layout int) {
+		t.Helper()
+		if numlock, got := c.groupState(); !numlock || got != layout {
+			t.Errorf("%s: numlock=%t layout=%d, want true and %d", step, numlock, got, layout)
+		}
+	}
+	check("join", 0)
+	first.key(leftShift, true)
+	first.key(leftShift, false)
+	check("shift", 0)
+	if !c.SwitchLayout("Next", nil) {
+		t.Fatal("the layout did not switch")
+	}
+	first.key(leftShift, true)
+	first.key(leftShift, false)
+	check("shift after a layout switch", 1)
+	second := c.joinFakeKeyboard()
+	if second == nil {
+		t.Fatal("the second keyboard did not join")
+	}
+	defer second.remove()
+	check("second join", 1)
+	second.key(leftShift, true)
+	second.key(leftShift, false)
+	check("shift on the second", 1)
+}
+
+// TestTrackLayoutWindowRestoresEachWindowsLayout: a new window starts with the
+// first layout, and each window gets its own back with the focus.
+func TestTrackLayoutWindowRestoresEachWindowsLayout(t *testing.T) {
+	c := newNestedWith(t, Options{Keyboard: Keyboard{Layout: "us,de"}, TrackLayoutWindow: true})
+	runTools(t, c, func(func(string, ...string) *exec.Cmd) {
+		first := startIdentified(t, c, "layout.first")
+		if first == nil {
+			return
+		}
+		defer first.Close()
+		var firstID, secondID uint64
+		onCompositor(t, c, func() {
+			if view := c.viewByAppID("layout.first"); view != nil {
+				firstID = view.id
+			}
+			if !c.SwitchLayout("Next", nil) {
+				t.Error("the layout did not switch")
+			}
+		})
+		second := startIdentified(t, c, "layout.second")
+		if second == nil {
+			return
+		}
+		defer second.Close()
+		onCompositor(t, c, func() {
+			if view := c.viewByAppID("layout.second"); view != nil {
+				secondID = view.id
+			}
+			layout := func() uint8 { return c.KeyboardLayoutsSnapshot().CurrentIdx }
+			if got := layout(); got != 0 {
+				t.Errorf("a new window has layout %d, want the first", got)
+			}
+			c.FocusWindow(firstID)
+			if got := layout(); got != 1 {
+				t.Errorf("the first window came back with layout %d, want its own", got)
+			}
+			c.FocusWindow(secondID)
+			if got := layout(); got != 0 {
+				t.Errorf("the second window came back with layout %d, want its own", got)
+			}
+		})
+	})
+}
+
+// TestPowerKeySuspends: the power key suspends whatever the binds say, unless
+// disable-power-key-handling leaves it to them.
+func TestPowerKeySuspends(t *testing.T) {
+	const keyPower = 116
+	c, err := newDetachedKeyboardGroup(Keyboard{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.destroyKeyboardGroup()
+	c.recentWindows.Off = true
+	if binding, ok := c.matchKeyBinding(keyPower); !ok || binding.Actions[0].Name != bind.ActionSuspend || binding.Repeat {
+		t.Errorf("the power key matched %+v, %t, want a suspend that does not repeat", binding, ok)
+	}
+	c.disablePowerKeyHandling = true
+	if binding, ok := c.matchKeyBinding(keyPower); ok {
+		t.Errorf("the disabled power key matched %+v", binding)
+	}
+}

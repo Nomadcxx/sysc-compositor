@@ -1551,6 +1551,7 @@ func (c *Compositor) updateKeyboardFocus() {
 }
 
 func (c *Compositor) enterKeyboardSurface(surface *C.struct_wlr_surface, keyboard *C.struct_wlr_keyboard) {
+	c.restoreSurfaceLayout(surface)
 	c.prepareKeyboardFocus()
 	c.activateKeyboard(keyboard)
 	C.sysc_seat_keyboard_focus(c.seat, surface, c.seatKeyboard)

@@ -35,6 +35,8 @@ func compositorOptions(cfg *config.Config, locale *config.Keyboard) wlr.Options 
 		Debug:                     cfg.Debug,
 		ConfigNotification:        cfg.ConfigNotification,
 		WorkspaceAutoBackAndForth: cfg.Input.WorkspaceAutoBackAndForth,
+		DisablePowerKeyHandling:   cfg.Input.DisablePowerKeyHandling,
+		TrackLayoutWindow:         k.TrackLayoutWindow, Numlock: k.Numlock,
 		Keyboard: wlr.Keyboard{
 			Rules: k.Rules, Model: k.Model, Layout: k.Layout, Variant: k.Variant, Options: k.Options,
 			File: expandHome(k.File), RepeatDelay: k.RepeatDelay, RepeatRate: k.RepeatRate,
@@ -216,19 +218,13 @@ func (s *Server) applyConfigReload(sequence uint64, target reloadTarget, load co
 }
 
 // reportConfigGaps says which parts of the config the compositor accepts but
-// does not apply. A bind whose action is not applied does nothing at all, so
-// after a reload the user would otherwise press the key and see no result and
-// no explanation.
+// does not apply.
 func reportConfigGaps(cfg *config.Config, w io.Writer) {
 	if cfg == nil {
 		return
 	}
 	for _, section := range cfg.Warnings {
 		fmt.Fprintf(w, "sysc-compositor: warning: config section `%s` is accepted but not applied yet\n", section)
-	}
-	if len(cfg.UnappliedActions) > 0 {
-		fmt.Fprintf(w, "sysc-compositor: warning: bind actions are accepted but not applied yet, so these binds do nothing: %s\n",
-			strings.Join(cfg.UnappliedActions, ", "))
 	}
 	if len(cfg.NiriCommandBinds) > 0 {
 		fmt.Fprintf(w, "sysc-compositor: warning: these run `niri`, which is not part of sysc-compositor; use `sysc-compositor msg`: %s\n",

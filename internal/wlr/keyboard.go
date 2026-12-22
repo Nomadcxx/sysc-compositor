@@ -179,6 +179,21 @@ static struct wlr_keyboard_group *sysc_keyboard_group_create(struct xkb_keymap *
 	return group;
 }
 
+static uint32_t sysc_numlock_mask(struct wlr_keyboard *kb) {
+	xkb_mod_index_t index = kb->keymap == NULL ? XKB_MOD_INVALID :
+		xkb_keymap_mod_get_index(kb->keymap, XKB_MOD_NAME_NUM);
+	return index == XKB_MOD_INVALID ? 0 : (uint32_t)1 << index;
+}
+
+static bool sysc_keyboard_numlock(struct wlr_keyboard *kb) {
+	return (kb->modifiers.locked & sysc_numlock_mask(kb)) != 0;
+}
+
+static void sysc_keyboard_lock_num(struct wlr_keyboard *kb) {
+	wlr_keyboard_notify_modifiers(kb, kb->modifiers.depressed, kb->modifiers.latched,
+		kb->modifiers.locked | sysc_numlock_mask(kb), kb->modifiers.group);
+}
+
 // A keyboard joins only with the group's keymap and repeat; a backend
 // keyboard arrives with neither. Clients repeat for themselves from these;
 // the compositor sends one key per physical press (design §7).
@@ -186,6 +201,10 @@ static bool sysc_keyboard_group_join(struct wlr_keyboard_group *group, struct wl
 	wlr_keyboard_set_keymap(kb, group->keyboard.keymap);
 	wlr_keyboard_set_repeat_info(kb, group->keyboard.repeat_info.rate,
 		group->keyboard.repeat_info.delay);
+	// Its next modifier change replaces the group's modifiers with its own, so
+	// it starts with the group's locks and layout.
+	wlr_keyboard_notify_modifiers(kb, 0, 0, group->keyboard.modifiers.locked,
+		group->keyboard.modifiers.group);
 	return wlr_keyboard_group_add_keyboard(group, kb);
 }
 */
@@ -262,7 +281,20 @@ func (c *Compositor) SwitchLayout(target string, index *uint8) bool {
 	default:
 		return false
 	}
-	return bool(C.sysc_keyboard_switch_layout(c.keyboard, C.uint32_t(next)))
+	return c.setLayout(C.uint32_t(next))
+}
+
+// setLayout switches the group and each keyboard in it: the next modifier
+// change of a keyboard replaces the group's layout with its own.
+func (c *Compositor) setLayout(index C.uint32_t) bool {
+	if index == C.sysc_keyboard_active_layout(c.keyboard) {
+		return false
+	}
+	for device := range c.keyboardDevices {
+		C.sysc_keyboard_switch_layout(C.wlr_keyboard_from_input_device((*C.struct_wlr_input_device)(device)), index)
+	}
+	C.sysc_keyboard_switch_layout(c.keyboard, index)
+	return C.sysc_keyboard_active_layout(c.keyboard) == index
 }
 
 // Niri's defaults (niri-config input.rs): repeat after 600 ms, 25 per second.
@@ -304,22 +336,32 @@ func compileKeymap(k Keyboard) (*C.struct_xkb_keymap, error) {
 	return nil, errors.New("keyboard group: no xkb keymap could be compiled")
 }
 
-// startKeyboardGroup gives the user seat its one keyboard and listens to it.
-func (c *Compositor) startKeyboardGroup(k Keyboard) error {
-	keymap, err := compileKeymap(k)
-	if err != nil {
-		return err
-	}
+func (c *Compositor) createKeyboardGroup(keymap *C.struct_xkb_keymap, k Keyboard, numlock bool) error {
 	delay, rate := k.RepeatDelay, k.RepeatRate
 	if delay == 0 && rate == 0 {
 		delay, rate = defaultRepeatDelay, defaultRepeatRate
 	}
 	c.keyboardGroup = C.sysc_keyboard_group_create(keymap, C.int(rate), C.int(delay))
-	C.xkb_keymap_unref(keymap)
 	if c.keyboardGroup == nil {
 		return errors.New("keyboard group: the keymap could not be set")
 	}
 	c.keyboard = &c.keyboardGroup.keyboard
+	if numlock {
+		C.sysc_keyboard_lock_num(c.keyboard)
+	}
+	return nil
+}
+
+// startKeyboardGroup gives the user seat its one keyboard and listens to it.
+func (c *Compositor) startKeyboardGroup(k Keyboard, numlock bool) error {
+	keymap, err := compileKeymap(k)
+	if err != nil {
+		return err
+	}
+	defer C.xkb_keymap_unref(keymap)
+	if err := c.createKeyboardGroup(keymap, k, numlock); err != nil {
+		return err
+	}
 	c.seatKeyboard = newNativeKeyboard("sysc-user-seat-keyboard")
 	if c.seatKeyboard == nil || !c.activateKeyboard(c.keyboard) {
 		return errors.New("keyboard group: the user seat keyboard could not be initialized")
@@ -349,6 +391,8 @@ func (c *Compositor) reconfigureKeyboard(k Keyboard) error {
 	if delay == 0 && rate == 0 {
 		delay, rate = defaultRepeatDelay, defaultRepeatRate
 	}
+	// A new keymap starts with every lock off.
+	numlock := bool(C.sysc_keyboard_numlock(c.keyboard))
 	if !bool(C.wlr_keyboard_set_keymap(c.keyboard, keymap)) {
 		return errors.New("keyboard group: the new keymap could not be set")
 	}
@@ -361,7 +405,13 @@ func (c *Compositor) reconfigureKeyboard(k Keyboard) error {
 		if !bool(C.wlr_keyboard_set_keymap(keyboard, keymap)) {
 			return errors.New("keyboard group: an input keyboard rejected the new keymap")
 		}
+		if numlock {
+			C.sysc_keyboard_lock_num(keyboard)
+		}
 		C.wlr_keyboard_set_repeat_info(keyboard, C.int(rate), C.int(delay))
+	}
+	if numlock {
+		C.sysc_keyboard_lock_num(c.keyboard)
 	}
 	for keyboard := range c.virtualKeyboards {
 		C.wlr_keyboard_set_repeat_info(keyboard, C.int(rate), C.int(delay))
@@ -640,6 +690,10 @@ func (c *Compositor) dispatchKeyBinding(keycode uint32) (bind.Binding, bool) {
 
 // matchKeyBinding is the bind a user key press triggers now, if any.
 func (c *Compositor) matchKeyBinding(keycode uint32) (bind.Binding, bool) {
+	// Niri's hardcoded power key: neither a bind nor an inhibitor replaces it.
+	if !c.disablePowerKeyHandling && c.keysymIs(keycode, "XF86PowerOff") {
+		return powerKeyBinding, true
+	}
 	modifiers := c.activeBindModifiers()
 	for _, binding := range c.keyBindings(modifiers) {
 		if binding.Chord.Trigger != bind.TriggerKey || binding.Chord.Modifiers != modifiers {
@@ -659,20 +713,34 @@ func (c *Compositor) matchKeyBinding(keycode uint32) (bind.Binding, bool) {
 	return bind.Binding{}, false
 }
 
-// allowedWhenLocked is Niri's allowed_when_locked for the implemented
-// actions: a bind of quit alone runs while the session is sealed, so the exit
-// dialog can open over the lock screen.
+var powerKeyBinding = bind.Binding{
+	Chord:   bind.Chord{Trigger: bind.TriggerKey, Key: "XF86PowerOff"},
+	Actions: []bind.Action{{Name: bind.ActionSuspend}},
+}
+
+// allowedWhenLocked is Niri's allowed_when_locked: a bind of only these
+// actions runs while the session is sealed.
 func allowedWhenLocked(binding bind.Binding) bool {
 	for _, action := range binding.Actions {
-		if action.Name != bind.ActionQuit {
+		if !actionAllowedWhenLocked(action.Name) {
 			return false
 		}
 	}
 	return len(binding.Actions) > 0
 }
 
+func actionAllowedWhenLocked(name string) bool {
+	switch name {
+	case bind.ActionQuit, bind.ActionSuspend, bind.ActionPowerOffMonitors, bind.ActionPowerOnMonitors,
+		bind.ActionSwitchLayout, bind.ActionToggleKeyboardShortcutsInhibit:
+		return true
+	}
+	return false
+}
+
 // executeKeyBinding runs a bind's actions. While the session is sealed only
-// spawn actions, which Niri's allow-when-locked covers, and quit run.
+// spawn actions, which Niri's allow-when-locked covers, and those it always
+// allows run.
 func (c *Compositor) executeKeyBinding(binding bind.Binding) {
 	if c.shotUI != nil {
 		c.runShotBinding(binding)
@@ -680,7 +748,7 @@ func (c *Compositor) executeKeyBinding(binding bind.Binding) {
 	}
 	for _, action := range binding.Actions {
 		if c.sessionLocked && action.Name != bind.ActionSpawn && action.Name != bind.ActionSpawnSh &&
-			action.Name != bind.ActionQuit {
+			!actionAllowedWhenLocked(action.Name) {
 			continue
 		}
 		c.executeBindAction(action)
@@ -688,6 +756,12 @@ func (c *Compositor) executeKeyBinding(binding bind.Binding) {
 }
 
 func (c *Compositor) startKeyboardRepeat(binding bind.Binding) {
+	for _, action := range binding.Actions {
+		if action.Name == bind.ActionSuspend {
+			// The release may be lost, and the resumed system would suspend again.
+			return
+		}
+	}
 	c.stopKeyboardRepeat()
 	keyboard := c.currentKeyboard()
 	rate := int(keyboard.repeat_info.rate)
@@ -778,6 +852,12 @@ func (c *Compositor) executeBindAction(action bind.Action) {
 	case bind.ActionSwitchLayout:
 		index := uint8(action.Index)
 		c.SwitchLayout(action.LayoutTarget, &index)
+		return
+	case bind.ActionSuspend:
+		// Only a session on a seat of its own may, not one nested in another.
+		if c.session != nil && c.suspend != nil {
+			c.suspend()
+		}
 		return
 	case bind.ActionToggleDebugTint:
 		c.ToggleDebugTint()
@@ -1134,8 +1214,61 @@ func (c *Compositor) handleKeyboardModifiersFrom(keyboard *C.struct_wlr_keyboard
 	} else {
 		c.activateKeyboard(keyboard)
 	}
+	if keyboard == c.keyboard {
+		c.rememberSurfaceLayout()
+	}
 	c.switcherModifiersReleased()
 	c.notifyStateChanged()
+}
+
+// surfaceLayout is the keyboard layout last active on a surface.
+type surfaceLayout struct {
+	index   C.uint32_t
+	destroy *Listener
+}
+
+// rememberSurfaceLayout records the active layout for the focused surface, for
+// track-layout "window". A surface without a record has the first layout.
+func (c *Compositor) rememberSurfaceLayout() {
+	surface := c.seat.keyboard_state.focused_surface
+	if surface == nil {
+		return
+	}
+	index := C.sysc_keyboard_active_layout(c.keyboard)
+	key := unsafe.Pointer(surface)
+	if saved := c.surfaceLayouts[key]; saved != nil {
+		saved.index = index
+		return
+	}
+	if index == 0 {
+		return
+	}
+	saved := &surfaceLayout{index: index}
+	saved.destroy = AddListener(unsafe.Pointer(&surface.events.destroy), func(unsafe.Pointer) {
+		delete(c.surfaceLayouts, key)
+		c.drop(saved.destroy)
+	})
+	c.keep(saved.destroy)
+	if c.surfaceLayouts == nil {
+		c.surfaceLayouts = map[unsafe.Pointer]*surfaceLayout{}
+	}
+	c.surfaceLayouts[key] = saved
+}
+
+// restoreSurfaceLayout switches to the layout of the surface about to take the
+// keyboard. The one losing it must not see the change.
+func (c *Compositor) restoreSurfaceLayout(surface *C.struct_wlr_surface) {
+	if !c.trackLayoutWindow {
+		return
+	}
+	index := C.uint32_t(0)
+	if saved := c.surfaceLayouts[unsafe.Pointer(surface)]; saved != nil {
+		index = saved.index
+	}
+	if index != C.sysc_keyboard_active_layout(c.keyboard) {
+		C.wlr_seat_keyboard_notify_clear_focus(c.seat)
+		c.setLayout(index)
+	}
 }
 
 // userLayout is the user seat's first xkb layout name, for tests.

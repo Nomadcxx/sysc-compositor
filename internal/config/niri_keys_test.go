@@ -21,10 +21,7 @@ func TestNiriKeysLoadAndUnappliedOnesWarn(t *testing.T) {
 	want := []string{
 		"cursor.hide-after-inactive-ms",
 		"cursor.hide-when-typing",
-		"input.disable-power-key-handling",
 		"input.focus-follows-mouse",
-		"input.keyboard.numlock",
-		"input.keyboard.track-layout",
 		"input.tablet.calibration-matrix",
 		"input.tablet.left-handed",
 		"input.touch.calibration-matrix",
@@ -63,9 +60,6 @@ func TestNiriKeysLoadAndUnappliedOnesWarn(t *testing.T) {
 		if !slices.Contains(want, key) {
 			t.Errorf("unexpected warning %q", key)
 		}
-	}
-	if !slices.Equal(cfg.UnappliedActions, []string{"suspend"}) {
-		t.Errorf("unapplied actions = %q, want suspend only", cfg.UnappliedActions)
 	}
 }
 

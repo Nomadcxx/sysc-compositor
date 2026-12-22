@@ -256,15 +256,8 @@ func TestShippedDefaultConfigIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// numlock is Niri's default too; it is not applied yet (sysc-2457).
-	if !slices.Equal(cfg.Warnings, []string{"input.keyboard.numlock"}) {
+	if len(cfg.Warnings) != 0 {
 		t.Fatalf("warnings: %v", cfg.Warnings)
-	}
-	// Every bind in the shipped default has to be one the compositor applies:
-	// a bind whose action is not applied does nothing at all, and the user
-	// never learns why.
-	if len(cfg.UnappliedActions) != 0 {
-		t.Errorf("the shipped default binds actions the compositor does not apply: %v", cfg.UnappliedActions)
 	}
 	text := strings.ToLower(string(DefaultConfigKDL))
 	if strings.Contains(text, "niri") || strings.Contains(text, "spawn-at-startup") || strings.Contains(text, "spawn-sh-at-startup") {
