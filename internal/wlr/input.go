@@ -169,15 +169,14 @@ type pointerGrab struct {
 }
 
 type pointerSwipeState struct {
-	fingers         uint32
-	lastTimeMsec    uint32
-	gestureTime     time.Duration
-	forwarded       bool
-	axis            wm.SwipeAxis
-	selector        wm.SwipeAxisSelector
-	output          string
-	workspaceID     uint64
-	scrollRemainder float64
+	fingers      uint32
+	lastTimeMsec uint32
+	gestureTime  time.Duration
+	forwarded    bool
+	axis         wm.SwipeAxis
+	selector     wm.SwipeAxisSelector
+	output       string
+	workspaceID  uint64
 }
 
 func (s *pointerSwipeState) advanceGestureTime(timeMsec uint32) time.Duration {
@@ -471,6 +470,8 @@ func (c *Compositor) detachPointerGestureListeners(device unsafe.Pointer) {
 			c.model.EndOverviewGesture(state.gestureTime)
 			c.syncOverviewScene()
 			c.notifyStateChanged()
+		} else if state.fingers == 3 {
+			c.endWorkspaceSwipe(state, state.gestureTime)
 		} else if state.forwarded {
 			C.wlr_pointer_gestures_v1_send_swipe_end(c.pointerGestures, c.seat,
 				C.uint32_t(time.Now().UnixMilli()), true)
@@ -542,8 +543,8 @@ func (c *Compositor) aimWorkspaceSwipe(state *pointerSwipeState) {
 }
 
 // workspaceSwipe is the 3-finger swipe once its axis is chosen: a horizontal
-// swipe scrolls the view of the workspace it is aimed at, and a vertical one
-// moves the output's workspaces with the fingers, as Niri's.
+// swipe moves the view of the workspace it is aimed at with the fingers, and a
+// vertical one the output's workspaces, as Niri's.
 func (c *Compositor) workspaceSwipe(state *pointerSwipeState, dx, dy float64, timestamp time.Duration) {
 	axis, delta, selected := state.selector.Add(dx, dy)
 	if !selected {
@@ -552,10 +553,10 @@ func (c *Compositor) workspaceSwipe(state *pointerSwipeState, dx, dy float64, ti
 	newAxis := state.axis == wm.SwipeAxisNone
 	state.axis = axis
 	if axis == wm.SwipeAxisHorizontal {
-		state.scrollRemainder += delta
-		pixels := int(math.Trunc(state.scrollRemainder))
-		state.scrollRemainder -= float64(pixels)
-		if pixels != 0 && state.workspaceID != 0 && c.model.ScrollWorkspaceView(state.workspaceID, pixels) {
+		if newAxis {
+			c.model.BeginViewGesture(state.workspaceID, true)
+		}
+		if c.model.UpdateViewGesture(delta, timestamp, c.model.OverviewZoom(c.overviewConfig.Zoom), true) {
 			c.applyWorkspaceModel()
 		}
 		return
@@ -566,6 +567,17 @@ func (c *Compositor) workspaceSwipe(state *pointerSwipeState, dx, dy float64, ti
 	}
 	if state.axis == wm.SwipeAxisVertical {
 		c.updateWorkspaceGesture(delta, timestamp)
+	}
+}
+
+// endWorkspaceSwipe settles what the fingers moved: the view on a column, or the
+// output on a workspace.
+func (c *Compositor) endWorkspaceSwipe(state *pointerSwipeState, timestamp time.Duration) {
+	switch state.axis {
+	case wm.SwipeAxisHorizontal:
+		c.endViewGesture(timestamp, true)
+	case wm.SwipeAxisVertical:
+		c.endWorkspaceGesture(timestamp)
 	}
 }
 
@@ -582,8 +594,8 @@ func (c *Compositor) handlePointerSwipeEnd(device, data unsafe.Pointer) {
 		return
 	}
 	timestamp := state.advanceGestureTime(uint32(event.time_msec))
-	if state.fingers == 3 && state.axis == wm.SwipeAxisVertical {
-		c.endWorkspaceGesture(timestamp)
+	if state.fingers == 3 {
+		c.endWorkspaceSwipe(state, timestamp)
 	}
 	if state.fingers == 4 && c.model != nil {
 		from, to, velocity, ok := c.model.FinishOverviewGestureAnimation(timestamp)
@@ -1261,13 +1273,12 @@ func (c *Compositor) overviewScrollGesture(finger, horizontal bool, delta float6
 	return true
 }
 
-// endOverviewScroll ends the overview's scroll gesture; a vertical one
-// settles its workspace switch.
+// endOverviewScroll ends the overview's scroll gesture.
 func (c *Compositor) endOverviewScroll(timeMsec uint32) {
 	state := c.overviewScroll
 	c.overviewScroll = nil
-	if state != nil && state.axis == wm.SwipeAxisVertical {
-		c.endWorkspaceGesture(state.advanceGestureTime(timeMsec))
+	if state != nil {
+		c.endWorkspaceSwipe(state, state.advanceGestureTime(timeMsec))
 	}
 }
 

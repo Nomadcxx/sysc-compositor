@@ -55,7 +55,7 @@ func (c *Compositor) startModPan(timeMsec uint32) bool {
 }
 
 func (c *Compositor) startPan(output string, workspace uint64, axis wm.SwipeAxis, timeMsec uint32) bool {
-	if axis == wm.SwipeAxisHorizontal && !c.model.BeginViewGesture(workspace) {
+	if axis == wm.SwipeAxisHorizontal && !c.model.BeginViewGesture(workspace, false) {
 		return false
 	}
 	x, y := float64(c.cursor.x), float64(c.cursor.y)
@@ -96,7 +96,7 @@ func (c *Compositor) movePan(timeMsec uint32) bool {
 		}
 		if math.Abs(dx) > math.Abs(dy) {
 			pan.axis = wm.SwipeAxisHorizontal
-			c.model.BeginViewGesture(pan.workspaceID)
+			c.model.BeginViewGesture(pan.workspaceID, false)
 		} else {
 			pan.axis = wm.SwipeAxisVertical
 			bounds, _ := c.outputLayoutBounds(pan.output)
@@ -106,7 +106,7 @@ func (c *Compositor) movePan(timeMsec uint32) bool {
 	}
 	if pan.axis == wm.SwipeAxisVertical {
 		c.updateWorkspaceGesture(-dy, timestamp)
-	} else if c.model.UpdateViewGesture(-dx, timestamp, c.model.OverviewZoom(c.overviewConfig.Zoom)) {
+	} else if c.model.UpdateViewGesture(-dx, timestamp, c.model.OverviewZoom(c.overviewConfig.Zoom), false) {
 		c.applyWorkspaceModel()
 	}
 	return true
@@ -123,13 +123,18 @@ func (c *Compositor) endPan(timeMsec uint32) {
 	timestamp := pan.advanceGestureTime(timeMsec)
 	switch pan.axis {
 	case wm.SwipeAxisHorizontal:
-		c.model.EndViewGesture(timestamp)
-		c.applyWorkspaceModel()
-		c.activateWorkspaceFocus()
+		c.endViewGesture(timestamp, false)
 	case wm.SwipeAxisVertical:
 		c.endWorkspaceGesture(timestamp)
 	}
 	c.restoreCursorImage()
+}
+
+// endViewGesture snaps the view a gesture let go of to a column.
+func (c *Compositor) endViewGesture(timestamp time.Duration, touchpad bool) {
+	c.model.EndViewGesture(timestamp, touchpad)
+	c.applyWorkspaceModel()
+	c.activateWorkspaceFocus()
 }
 
 // startWindowMove starts a move of view with button: a tiled window is dragged
