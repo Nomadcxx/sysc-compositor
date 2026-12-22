@@ -9,8 +9,6 @@ import (
 	"sync"
 )
 
-var baseEnvironment = []string{"WAYLAND_DISPLAY", "NIRI_SOCKET", "SYSC_SOCKET", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"}
-
 type Environment struct {
 	WaylandDisplay string
 	NiriSocket     string

@@ -159,13 +159,12 @@ func (s *Server) refreshNiriState() {
 	before := s.state.snapshot()
 	outputs := make(map[string]ipc.Output)
 	var focused *ipc.Output
-	focusedName := s.c.FocusedOutputName()
 	for _, output := range s.c.OutputSnapshot() {
 		value := toNiriOutput(output)
 		outputs[value.Name] = value
 	}
 	model := s.c.WorkspaceSnapshot()
-	focusedName = model.FocusedOutput
+	focusedName := model.FocusedOutput
 	if _, connected := outputs[focusedName]; !connected {
 		focusedName = s.c.FocusedOutputName()
 	}
