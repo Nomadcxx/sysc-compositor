@@ -272,22 +272,38 @@ static struct sysc_egl_binding sysc_current_egl_binding(void) {
 		eglGetCurrentSurface(EGL_DRAW), eglGetCurrentSurface(EGL_READ)};
 }
 
-static void sysc_animation_finish_failed_pass(struct sysc_egl_binding render,
-		struct wlr_drm_syncobj_timeline *timeline) {
+static void sysc_finish_failed_pass(struct sysc_egl_binding render,
+		struct wlr_drm_syncobj_timeline *timeline, uint64_t point) {
 	// SceneFX restored the previous context after failing to export or
 	// import the pass fence. Retire the prospective point only after the
 	// draws in the render context have finished.
 	struct sysc_egl_binding previous = sysc_current_egl_binding();
 	if (!eglMakeCurrent(render.display, render.draw, render.read, render.context)) {
-		wlr_log(WLR_ERROR, "Could not finish failed animation pass, keeping release fences pending");
+		wlr_log(WLR_ERROR, "Could not finish a failed render pass, keeping release fences pending");
 		return;
 	}
 	glFinish();
-	wlr_drm_syncobj_timeline_signal(timeline, 1);
+	wlr_drm_syncobj_timeline_signal(timeline, point);
 	EGLDisplay restore_display = previous.display != EGL_NO_DISPLAY ? previous.display : render.display;
 	if (!eglMakeCurrent(restore_display, previous.draw, previous.read, previous.context)) {
-		wlr_log(WLR_ERROR, "Could not restore EGL after finishing failed animation pass");
+		wlr_log(WLR_ERROR, "Could not restore EGL after finishing a failed render pass");
 	}
+}
+
+// Submits a pass that signals point on timeline, which may be NULL. When the
+// submit fails the point is signalled once the draws have finished, so that
+// releases waiting for it still happen.
+bool sysc_render_pass_submit_or_finish(struct wlr_render_pass *pass,
+		struct wlr_drm_syncobj_timeline *timeline, uint64_t point) {
+	struct sysc_egl_binding binding = {0};
+	if (timeline != NULL) {
+		binding = sysc_current_egl_binding();
+	}
+	bool ok = wlr_render_pass_submit(pass);
+	if (!ok && timeline != NULL) {
+		sysc_finish_failed_pass(binding, timeline, point);
+	}
+	return ok;
 }
 
 static bool sysc_animation_flatten_roots(struct wlr_renderer *renderer, struct wlr_buffer *dst,
@@ -323,14 +339,7 @@ static bool sysc_animation_flatten_roots(struct wlr_renderer *renderer, struct w
 		wlr_log(WLR_ERROR, "Waiting for an animation draw after release fence registration failed");
 		glFinish();
 	}
-	struct sysc_egl_binding binding = {0};
-	if (timeline != NULL) {
-		binding = sysc_current_egl_binding();
-	}
-	bool ok = wlr_render_pass_submit(pass);
-	if (!ok && timeline != NULL) {
-		sysc_animation_finish_failed_pass(binding, timeline);
-	}
+	bool ok = sysc_render_pass_submit_or_finish(pass, timeline, 1);
 	wlr_drm_syncobj_timeline_unref(timeline);
 	return ok;
 }

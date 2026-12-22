@@ -153,6 +153,9 @@ func (c *Compositor) recoverRenderer() error {
 		}
 	}
 	c.watchRendererLoss()
+	if c.pipewire != nil {
+		c.pipewire.setRenderer()
+	}
 	C.wlr_allocator_destroy(oldAllocator)
 	// Destroying the old EGL context releases this thread's binding.
 	C.wlr_renderer_destroy(oldRenderer)
