@@ -161,6 +161,7 @@ type Compositor struct {
 	applyingOutputConfigs      bool
 	display                    *C.struct_wl_display
 	globalFilter               unsafe.Pointer // struct sysc_global_filter
+	extWorkspaces              *extWorkspaces
 	backend                    *C.struct_wlr_backend
 	session                    *C.struct_wlr_session
 	renderer                   *C.struct_wlr_renderer
@@ -705,6 +706,9 @@ func NewWith(opts Options) (*Compositor, error) {
 	if err := c.createForeignToplevels(); err != nil {
 		return nil, err
 	}
+	if err := c.createExtWorkspaces(); err != nil {
+		return nil, err
+	}
 	// xdg-output gives clients output names and logical geometry; waybar and
 	// grim refuse to start without it, and Niri advertises it.
 	if C.wlr_xdg_output_manager_v1_create(c.display, c.layout) == nil {
@@ -944,6 +948,7 @@ func (c *Compositor) notifyStateChanged() {
 	c.syncCaptureSources()
 	c.damageCaptureSources()
 	c.syncForeignToplevels()
+	c.syncExtWorkspaces()
 	c.refreshA11y()
 	if c.stateChanged != nil {
 		c.stateChanged()
@@ -1090,6 +1095,8 @@ func (c *Compositor) Destroy() {
 		C.wl_display_destroy_clients(c.display)
 	}
 	c.finishCaptureProtocol()
+	// wlroots frees the handles with the display.
+	c.extWorkspaces = nil
 	c.destroyBackend()
 	if c.session != nil {
 		C.wlr_session_destroy(c.session)

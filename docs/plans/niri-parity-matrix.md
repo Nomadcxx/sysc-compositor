@@ -258,7 +258,7 @@ global is ticked only with its handler and a test (Q7). `TestNiriGlobalsAdvertis
 | zwlr_output_manager_v1 | [x] | M15 | `TestOutputManagementPublishesTestsAndApplies`: head publication, test-only, apply, disable/enable and explicit adaptive-sync off |
 | zwp_primary_selection_device_manager_v1 | [x] | M15 | `TestPrimarySelectionCrossesClients` (wl-copy → wl-paste, no data control) |
 | wp_security_context_manager_v1 | [x] | M15 | sandboxed clients lose the globals Niri restricts, plus the image-capture and output-power globals Niri does not offer (`TestSecurityContextHidesPrivilegedGlobals`) |
-| ext_workspace_manager_v1 | [ ] | — | `sysc-2463` |
+| ext_workspace_manager_v1 | [x] | M15 | `TestExtWorkspaceFollowsTheModel`: groups are outputs, only named workspaces have an id, activate and assign apply on commit; hidden from sandboxed clients |
 | zxdg_exporter_v2, zxdg_importer_v2 | [x] | M15 | `TestXDGForeignSetsTheParent` |
 | wp_drm_lease_device_v1, wl_drm, mutter_x11_interop | [ ] | — | `sysc-2474` |
 

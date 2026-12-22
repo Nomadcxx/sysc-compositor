@@ -30,6 +30,7 @@ static const char *const sysc_restricted_globals[] = {
 	"ext_data_control_manager_v1",
 	"ext_foreign_toplevel_list_v1",
 	"ext_session_lock_manager_v1",
+	"ext_workspace_manager_v1",
 	"wp_security_context_manager_v1",
 	"zwlr_data_control_manager_v1",
 	"zwlr_foreign_toplevel_manager_v1",
