@@ -173,9 +173,10 @@ func TestM10InputIdleGlobalsAdvertised(t *testing.T) {
 // TestNiriGlobalsAdvertised lists every global a Niri 26.04 session offers
 // (wayland-info, 2026-12-23), without wl_eglstream_display, which the NVIDIA
 // driver adds. Each is offered here too or named as a tracked gap, and a gap
-// that closes has to leave the list.
+// that closes has to leave the list. That session sets prefer-no-csd, without
+// which neither compositor offers the two decoration globals.
 func TestNiriGlobalsAdvertised(t *testing.T) {
-	c := newNested(t)
+	c := newNestedWith(t, Options{PreferNoCSD: true})
 	globals, _ := advertised(runClient(t, c, []string{"wayland-info"}, nil, nil))
 	gaps := map[string]string{
 		"zwp_primary_selection_device_manager_v1": "sysc-2454",
