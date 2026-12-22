@@ -52,7 +52,9 @@ type Config struct {
 	Blur               Blur
 	Debug              Debug
 	PreferNoCSD        bool
-	XwaylandSatellite  XwaylandSatellite
+	// DisablePrimarySelection is clipboard.disable-primary.
+	DisablePrimarySelection bool
+	XwaylandSatellite       XwaylandSatellite
 	// ScreenshotPath is the strftime pattern screenshots are written to; nil
 	// (`screenshot-path null`) keeps them in the clipboard only.
 	ScreenshotPath *string
@@ -989,8 +991,7 @@ func (c *Config) unappliedInput(n *document.Node) error {
 	return nil
 }
 
-// clipboard checks the clipboard section. disable-primary has nothing to turn
-// off until the compositor offers the primary selection.
+// clipboard decodes the clipboard section.
 func (c *Config) clipboard(n *document.Node) error {
 	if err := childrenOnly(n); err != nil {
 		return err
@@ -1003,9 +1004,7 @@ func (c *Config) clipboard(n *document.Node) error {
 		if err != nil {
 			return fmt.Errorf("disable-primary: %w", err)
 		}
-		if on {
-			c.addWarning("clipboard.disable-primary")
-		}
+		c.DisablePrimarySelection = on
 	}
 	return nil
 }

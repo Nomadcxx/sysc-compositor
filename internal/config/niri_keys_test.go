@@ -19,7 +19,6 @@ func TestNiriKeysLoadAndUnappliedOnesWarn(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"clipboard.disable-primary",
 		"cursor.hide-after-inactive-ms",
 		"cursor.hide-when-typing",
 		"input.disable-power-key-handling",

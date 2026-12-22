@@ -50,6 +50,7 @@ func compositorOptions(cfg *config.Config, locale *config.Keyboard) wlr.Options 
 		OverlayBinds:   cfg.OverlayBinds, HotkeyOverlay: cfg.HotkeyOverlay,
 		ShowHotkeyOverlayAtStartup: !cfg.HotkeyOverlay.SkipAtStartup,
 		RecentWindows:              &cfg.RecentWindows,
+		DisablePrimarySelection:    cfg.DisablePrimarySelection,
 		PreferNoCSD:                cfg.PreferNoCSD, Workspaces: workspaces, Outputs: cfg.Outputs,
 		WindowRules: cfg.WindowRules, LayerRules: cfg.LayerRules,
 	}

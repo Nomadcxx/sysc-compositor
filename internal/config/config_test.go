@@ -1007,6 +1007,22 @@ func TestPreferNoCSDAcceptsExplicitFalse(t *testing.T) {
 	}
 }
 
+func TestClipboardDisablePrimary(t *testing.T) {
+	for src, want := range map[string]bool{
+		"":                                     false,
+		"clipboard { disable-primary; }":       true,
+		"clipboard { disable-primary false; }": false,
+	} {
+		cfg, err := Parse("clipboard.kdl", []byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.DisablePrimarySelection != want {
+			t.Errorf("%q: DisablePrimarySelection = %v, want %v", src, cfg.DisablePrimarySelection, want)
+		}
+	}
+}
+
 func TestM8AnimationOffAndEasingSettings(t *testing.T) {
 	// Niri rejects a repeated `animations` within one file, so the later
 	// block that turns animations back on comes from an include.
