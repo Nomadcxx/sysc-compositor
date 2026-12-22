@@ -98,7 +98,7 @@ func testPipeWireFramesAndDaemonLoss(t *testing.T, force bool) {
 		width, height := 64, 32
 		onCompositor(t, c, func() {
 			var err error
-			stream, err = c.pipewire.newStream(64, 32, 60000, func() (*image.NRGBA, error) {
+			stream, err = c.pipewire.newStream(64, 32, 60000, castFrames{frame: func() (*image.NRGBA, error) {
 				icon := image.NewRGBA(image.Rect(0, 0, 2, 2))
 				icon.SetRGBA(0, 0, color.RGBA{R: 23, G: 43, B: 59, A: 255})
 				stream.pointer = &pipeWirePointer{Image: icon, Position: image.Pt(12, 10), Hotspot: image.Pt(1, 1)}
@@ -109,7 +109,7 @@ func testPipeWireFramesAndDaemonLoss(t *testing.T, force bool) {
 					}
 				}
 				return img, nil
-			}, func(node uint32, active bool, err error) {
+			}}, func(node uint32, active bool, err error) {
 				if err != nil {
 					t.Error(err)
 				}
@@ -261,7 +261,7 @@ func TestPipeWireSurvivesAFailedNegotiation(t *testing.T) {
 		newNode := func() (uint32, bool) {
 			nodes := make(chan uint32, 1)
 			onCompositor(t, c, func() {
-				_, err := c.pipewire.newStream(64, 32, 60000, frame, func(node uint32, _ bool, _ error) {
+				_, err := c.pipewire.newStream(64, 32, 60000, castFrames{frame: frame}, func(node uint32, _ bool, _ error) {
 					if node != ^uint32(0) {
 						select {
 						case nodes <- node:
@@ -321,11 +321,11 @@ func TestPipeWireRejectsInvalidFrameConstraints(t *testing.T) {
 	}{
 		{0, 1, 60000}, {1, 0, 60000}, {-1, 1, 60000}, {8192, 8192, 60000}, {1, 1, 0}, {1, 1, 1_000_001},
 	} {
-		if _, err := p.newStream(tc.width, tc.height, tc.rate, frame, nil); err == nil {
+		if _, err := p.newStream(tc.width, tc.height, tc.rate, castFrames{frame: frame}, nil); err == nil {
 			t.Errorf("accepted %dx%d @%d", tc.width, tc.height, tc.rate)
 		}
 	}
-	if _, err := p.newStream(1, 1, 60000, nil, nil); err == nil {
+	if _, err := p.newStream(1, 1, 60000, castFrames{}, nil); err == nil {
 		t.Error("accepted nil frame callback")
 	}
 }

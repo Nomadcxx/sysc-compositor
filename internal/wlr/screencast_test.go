@@ -267,7 +267,8 @@ func TestCastFramesNormalizeOutputTransforms(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		buffer.Pix[i*4], buffer.Pix[i*4+3] = byte('A'+i), 255
 	}
-	for transform, want := range []string{"ABCDEF", "DAEBFC", "FEDCBA", "CFBEAD", "CBAFED", "FCEBDA", "DEFABC", "ADBECF"} {
+	// What wlr_box_transform reads for each, by the inverse transform.
+	for transform, want := range []string{"ABCDEF", "DAEBFC", "FEDCBA", "CFBEAD", "CBAFED", "ADBECF", "DEFABC", "FCEBDA"} {
 		img := uprightCastFrame(buffer, uint32(transform))
 		var got []byte
 		for y := 0; y < img.Bounds().Dy(); y++ {

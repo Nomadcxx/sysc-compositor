@@ -1,9 +1,10 @@
 package wlr
 
 /*
-#cgo pkg-config: wlroots-0.20 wayland-server scenefx-0.5 libdrm
+#cgo pkg-config: wlroots-0.20 wayland-server scenefx-0.5 libdrm glesv2
 #cgo CFLAGS: -DWLR_USE_UNSTABLE
 
+#include <GLES2/gl2.h>
 #include <drm_fourcc.h>
 #include <stdlib.h>
 #include <string.h>
@@ -88,6 +89,11 @@ struct sysc_window_shot {
 	struct wlr_render_pass *pass;
 	int ox, oy;
 	double scale;
+	// Set when nothing waits for the draw: it signals point on timeline.
+	struct wlr_drm_syncobj_timeline *timeline;
+	uint64_t point;
+	struct wl_event_loop *loop;
+	bool finish;
 };
 
 static void sysc_window_shot_surface(struct wlr_surface *surface, int sx, int sy, void *data) {
@@ -108,13 +114,18 @@ static void sysc_window_shot_surface(struct wlr_surface *surface, int sx, int sy
 		.blend_mode = WLR_RENDER_BLEND_MODE_PREMULTIPLIED,
 	};
 	// An explicitly synced buffer may still be rendering: wait for its
-	// acquire point, as the scene does. The readback finishes before the
-	// buffer can be released, so no release point is needed.
+	// acquire point, as the scene does. A readback finishes before the
+	// buffer can be released; a cast, which is not read back, holds it until
+	// its own draw has completed.
 	struct wlr_linux_drm_syncobj_surface_v1_state *syncobj =
 		wlr_linux_drm_syncobj_v1_get_surface_state(surface);
 	if (syncobj != NULL) {
 		options.wait_timeline = syncobj->acquire_timeline;
 		options.wait_point = syncobj->acquire_point;
+		if (shot->timeline != NULL && !wlr_linux_drm_syncobj_v1_state_add_release_point(
+				syncobj, shot->timeline, shot->point, shot->loop)) {
+			shot->finish = true;
+		}
 	}
 	wlr_surface_get_buffer_source_box(surface, &options.src_box);
 	wlr_render_pass_add_texture(shot->pass, &options);
@@ -158,6 +169,66 @@ static bool sysc_render_surface_tree(struct wlr_surface *surface, int ox, int oy
 		}
 	}
 	wlr_buffer_drop(buffer);
+	return ok;
+}
+
+bool sysc_render_pass_submit_or_finish(struct wlr_render_pass *pass,
+		struct wlr_drm_syncobj_timeline *timeline, uint64_t point);
+
+// Draws one screen-cast frame into dst: black, then source (an output's
+// buffer, turned upright) or a surface tree as above, then the pointer image,
+// premultiplied R, G, B, A bytes. The draw signals point on timeline, or is
+// complete on return when there is none.
+static bool sysc_paint_cast(struct wlr_renderer *renderer, struct wl_event_loop *loop,
+		struct wlr_buffer *dst, struct wlr_drm_syncobj_timeline *timeline, uint64_t point,
+		struct wlr_buffer *source, enum wl_output_transform transform,
+		struct wlr_surface *surface, int ox, int oy, double scale,
+		const uint8_t *pointer, int pointer_stride, int pointer_width, int pointer_height, int x, int y) {
+	struct wlr_texture *screen = NULL, *icon = NULL;
+	if (source != NULL && (screen = wlr_texture_from_buffer(renderer, source)) == NULL) {
+		return false;
+	}
+	if (pointer != NULL && (icon = wlr_texture_from_pixels(renderer, DRM_FORMAT_ABGR8888,
+			pointer_stride, pointer_width, pointer_height, pointer)) == NULL) {
+		wlr_texture_destroy(screen);
+		return false;
+	}
+	bool ok = false;
+	struct wlr_buffer_pass_options options = { .signal_timeline = timeline, .signal_point = point };
+	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(renderer, dst, &options);
+	if (pass != NULL) {
+		// A window's transparent parts stay transparent for consumers that
+		// take the alpha channel; without a source the frame is opaque.
+		wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
+			.box = { .width = dst->width, .height = dst->height },
+			.color = { .a = surface == NULL ? 1 : 0 },
+			.blend_mode = WLR_RENDER_BLEND_MODE_NONE,
+		});
+		struct sysc_window_shot shot = { .pass = pass, .ox = ox, .oy = oy, .scale = scale,
+			.timeline = timeline, .point = point, .loop = loop };
+		if (screen != NULL) {
+			wlr_render_pass_add_texture(pass, &(struct wlr_render_texture_options){
+				.texture = screen,
+				.dst_box = { .width = dst->width, .height = dst->height },
+				.transform = wlr_output_transform_invert(transform),
+				.blend_mode = WLR_RENDER_BLEND_MODE_NONE,
+			});
+		} else if (surface != NULL) {
+			wlr_surface_for_each_surface(surface, sysc_window_shot_surface, &shot);
+		}
+		if (icon != NULL) {
+			wlr_render_pass_add_texture(pass, &(struct wlr_render_texture_options){
+				.texture = icon,
+				.dst_box = { .x = x, .y = y, .width = pointer_width, .height = pointer_height },
+			});
+		}
+		if (timeline == NULL || shot.finish) {
+			glFinish();
+		}
+		ok = sysc_render_pass_submit_or_finish(pass, timeline, point);
+	}
+	wlr_texture_destroy(screen);
+	wlr_texture_destroy(icon);
 	return ok;
 }
 
@@ -573,6 +644,24 @@ func (c *Compositor) renderSurfaceTree(surface *C.struct_wlr_surface, ox, oy int
 		return nil, errors.New("wlr: rendering a surface for a screenshot failed")
 	}
 	return rgbaFromARGB(unsafe.Slice((*byte)(pixels), width*height*4), width, height), nil
+}
+
+// paintCast draws a screen-cast frame into dst. source is an output's buffer
+// under transform; surface is a window's, drawn from (ox, oy) at scale. With
+// neither the frame is black. icon, if any, goes over it at the point at.
+func (c *Compositor) paintCast(dst castBuffer, source *C.struct_wlr_buffer, transform uint32,
+	surface *C.struct_wlr_surface, ox, oy int, scale float64, icon *image.RGBA, at image.Point) error {
+	var pixels *C.uint8_t
+	var stride, width, height C.int
+	if icon != nil && !icon.Rect.Empty() {
+		pixels = (*C.uint8_t)(unsafe.Pointer(&icon.Pix[0]))
+		stride, width, height = C.int(icon.Stride), C.int(icon.Rect.Dx()), C.int(icon.Rect.Dy())
+	}
+	if !bool(C.sysc_paint_cast(c.renderer, c.loop, dst.target, dst.timeline, dst.point, source, transform,
+		surface, C.int(ox), C.int(oy), C.double(scale), pixels, stride, width, height, C.int(at.X), C.int(at.Y))) {
+		return errors.New("wlr: drawing a screen-cast frame failed")
+	}
+	return nil
 }
 
 // rgbaFromARGB converts premultiplied B, G, R, A bytes to Go's premultiplied

@@ -14,8 +14,8 @@ func TestOutputPointerTransformsPreserveAlphaAndClip(t *testing.T) {
 	for transform, points := range [][2]image.Point{
 		{{1, 1}, {3, 2}}, {{1, 2}, {2, 0}},
 		{{3, 2}, {1, 1}}, {{3, 1}, {2, 3}},
-		{{3, 1}, {1, 2}}, {{3, 2}, {2, 0}},
-		{{1, 2}, {3, 1}}, {{1, 1}, {2, 3}},
+		{{3, 1}, {1, 2}}, {{1, 1}, {2, 3}},
+		{{1, 2}, {3, 1}}, {{3, 2}, {2, 0}},
 	} {
 		dst := image.NewRGBA(image.Rect(0, 0, 5, 4))
 		draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)

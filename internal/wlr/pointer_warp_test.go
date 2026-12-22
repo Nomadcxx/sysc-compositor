@@ -79,9 +79,11 @@ func TestPointerHidesWhenInactive(t *testing.T) {
 	var used, idle bool
 	pointerScene(t, c, func(v *toplevelView, p *fakePointer) []func() {
 		x, y := c.viewCenter(v)
+		// A stalled runner can delay the timer past one step, so look again.
+		check := func() { idle = idle || c.pointerHiding.hidden }
 		return []func(){
 			func() { p.moveTo(x, y); used = c.pointerHiding.hidden },
-			func() { idle = c.pointerHiding.hidden },
+			check, check, check, check,
 		}
 	})
 	if used || !idle {

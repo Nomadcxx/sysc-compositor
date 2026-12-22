@@ -3,6 +3,7 @@ package wlr
 /*
 #cgo pkg-config: wlroots-0.20
 #cgo CFLAGS: -DWLR_USE_UNSTABLE
+#include <wlr/types/wlr_buffer.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_seat.h>
 */
@@ -89,7 +90,7 @@ func (s *screenCast) connect() error {
 	if !ok {
 		return errors.New("wlr: cast target is missing")
 	}
-	stream, err := s.c.pipewire.newStream(w, h, rate, s.frame, func(node uint32, active bool, err error) {
+	stream, err := s.c.pipewire.newStream(w, h, rate, castFrames{s.frame, s.paint, s.state.IsDynamicTarget || s.state.Target.WindowID != nil}, func(node uint32, active bool, err error) {
 		if err != nil {
 			s.c.StopCast(s.state.SessionID)
 			return
@@ -146,72 +147,123 @@ func (s *screenCast) target() (w, h int, rate uint32, view *toplevelView, output
 	return
 }
 
-func (s *screenCast) frame() (*image.NRGBA, error) {
+// castScene is what the next frame shows: a window, an output, or black.
+type castScene struct {
+	black    bool
+	view     *toplevelView
+	output   unsafe.Pointer
+	box      image.Rectangle // what the frame covers, in layout coordinates
+	scale    float64
+	embedded bool // the pointer is drawn into the frame
+}
+
+// scene also places the metadata pointer. It returns nil while the stream
+// takes on the target's new size.
+func (s *screenCast) scene() (*castScene, error) {
 	s.stream.pointer = nil
 	w, h, rate, view, output, live := s.target()
 	if !live {
 		if s.state.Target.Output != nil || s.state.Target.WindowID != nil {
-			if s.state.IsDynamicTarget {
-				s.c.ClearDynamicCastTarget()
-				return blackCastFrame(s.stream.width, s.stream.height), nil
+			if !s.state.IsDynamicTarget {
+				// The native stream still owns a dequeued buffer: teardown must
+				// wait until its deferred error callback, never close the stream here.
+				return nil, errors.New("wlr: cast target disappeared")
 			}
-			// Native process still owns a dequeued buffer: teardown must wait
-			// until its deferred error callback, never close the stream here.
-			return nil, errors.New("wlr: cast target disappeared")
+			s.c.ClearDynamicCastTarget()
 		}
-		return blackCastFrame(s.stream.width, s.stream.height), nil
+		return &castScene{black: true}, nil
 	}
 	if w != s.stream.width || h != s.stream.height || rate != s.stream.refreshMilliHz {
-		if err := s.stream.reconfigure(w, h, rate); err != nil {
-			return nil, err
-		}
-		return nil, nil
+		return nil, s.stream.reconfigure(w, h, rate)
 	}
-	if s.c.sessionLocked {
-		return blackCastFrame(w, h), nil
+	if s.c.sessionLocked || (view != nil && s.c.viewBlocksCapture(view, config.CaptureCast)) {
+		return &castScene{black: true}, nil
+	}
+	scene := &castScene{view: view, output: output}
+	if view != nil {
+		x, y := view.treePosition()
+		g := view.geometry()
+		scene.box, scene.scale = image.Rect(x, y, x+g.w, y+g.h), s.c.windowCaptureScale(view)
+		// Match both the hit and the focus after grabs. An overlapping client
+		// owns its pointer image; it must not enter this window's stream.
+		if s.c.viewAtCursor() != view || (s.c.dndScroll == nil && s.c.viewForSurface(s.c.seat.pointer_state.focused_surface) != view) {
+			return scene, nil
+		}
+	} else {
+		scene.box, scene.scale = s.c.outputLayoutBox(output), float64((*C.struct_wlr_output)(output).scale)
+	}
+	if s.options.CursorMode == 1 {
+		scene.embedded = true
+	} else if s.options.CursorMode == 2 {
+		icon, hotspot, visible := s.c.pointerImage(scene.scale)
+		if visible && (view == nil || sceneFXNodeEnabled(unsafe.Pointer(&view.tree.node))) {
+			position := s.c.pointerOrigin(scene.box, scene.scale, image.Point{})
+			if icon.Bounds().Add(position.Sub(hotspot)).Overlaps(image.Rect(0, 0, w, h)) {
+				s.stream.pointer = &pipeWirePointer{Image: icon, Position: position, Hotspot: hotspot}
+			}
+		}
+	}
+	return scene, nil
+}
+
+// frame draws the next frame and reads it back, for a MemFd.
+func (s *screenCast) frame() (*image.NRGBA, error) {
+	scene, err := s.scene()
+	if scene == nil || err != nil {
+		return nil, err
 	}
 	var img *image.NRGBA
-	var box image.Rectangle
-	var scale float64
-	if view != nil {
-		rgba, err := s.c.renderWindowCapture(view, config.CaptureCast)
+	switch {
+	case scene.black:
+		return blackCastFrame(s.stream.width, s.stream.height), nil
+	case scene.view != nil:
+		rgba, err := s.c.renderWindowCapture(scene.view, config.CaptureCast)
 		if err != nil {
 			return nil, err
 		}
 		img = image.NewNRGBA(rgba.Bounds())
 		draw.Draw(img, img.Bounds(), rgba, rgba.Bounds().Min, draw.Src)
-		x, y := view.treePosition()
-		g := view.geometry()
-		box, scale = image.Rect(x, y, x+g.w, y+g.h), s.c.windowCaptureScale(view)
-		if s.c.viewBlocksCapture(view, config.CaptureCast) {
-			return img, nil
-		}
-		// Match both the hit and the focus after grabs. An overlapping client
-		// owns its pointer image; it must not enter this window's stream.
-		if s.c.viewAtCursor() != view || (s.c.dndScroll == nil && s.c.viewForSurface(s.c.seat.pointer_state.focused_surface) != view) {
-			return img, nil
-		}
-	} else {
-		buffer, err := s.c.captureOutputForTarget(output, config.CaptureCast)
+	default:
+		buffer, err := s.c.captureOutputForTarget(scene.output, config.CaptureCast)
 		if err != nil {
 			return nil, err
 		}
-		out := (*C.struct_wlr_output)(output)
-		img = uprightCastFrame(buffer, uint32(out.transform))
-		box, scale = s.c.outputLayoutBox(output), float64(out.scale)
+		img = uprightCastFrame(buffer, uint32((*C.struct_wlr_output)(scene.output).transform))
 	}
-	if s.options.CursorMode == 1 {
-		s.c.drawPointer(img, box, scale)
-	} else if s.options.CursorMode == 2 {
-		icon, hotspot, visible := s.c.pointerImage(scale)
-		if visible && (view == nil || sceneFXNodeEnabled(unsafe.Pointer(&view.tree.node))) {
-			position := s.c.pointerOrigin(box, scale, image.Point{})
-			if icon.Bounds().Add(position.Sub(hotspot)).Overlaps(img.Bounds()) {
-				s.stream.pointer = &pipeWirePointer{Image: icon, Position: position, Hotspot: hotspot}
-			}
-		}
+	if scene.embedded {
+		s.c.drawPointer(img, scene.box, scene.scale)
 	}
 	return img, nil
+}
+
+// paint draws the next frame into a DMA-BUF; it never leaves the GPU.
+func (s *screenCast) paint(dst castBuffer) (bool, error) {
+	scene, err := s.scene()
+	if scene == nil || err != nil {
+		return false, err
+	}
+	var icon *image.RGBA
+	var at image.Point
+	if scene.embedded {
+		if img, hotspot, ok := s.c.pointerImage(scene.scale); ok {
+			icon, at = img, s.c.pointerOrigin(scene.box, scene.scale, hotspot)
+		}
+	}
+	switch {
+	case scene.black:
+		err = s.c.paintCast(dst, nil, 0, nil, 0, 0, 1, nil, image.Point{})
+	case scene.view != nil:
+		xdg := scene.view.toplevel.base
+		err = s.c.paintCast(dst, nil, 0, xdg.surface, int(xdg.geometry.x), int(xdg.geometry.y), scene.scale, icon, at)
+	default:
+		var buffer *C.struct_wlr_buffer
+		if buffer, err = s.c.renderOutputForTarget(scene.output, config.CaptureCast); err != nil {
+			return false, err
+		}
+		defer C.wlr_buffer_unlock(buffer)
+		err = s.c.paintCast(dst, buffer, uint32((*C.struct_wlr_output)(scene.output).transform), nil, 0, 0, 1, icon, at)
+	}
+	return err == nil, err
 }
 
 func blackCastFrame(w, h int) *image.NRGBA {
