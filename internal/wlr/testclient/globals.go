@@ -128,6 +128,17 @@ static int sysc_test_bind_primary(struct wl_display *display) {
  if (sysc_test_bind(display, &sysc_test_primary) == NULL) return -1;
  return wl_display_roundtrip(display);
 }
+
+static int sysc_test_copy(struct wl_display *display, struct wl_seat *seat, uint32_t serial) {
+ struct wl_data_device_manager *manager =
+  (struct wl_data_device_manager *)sysc_test_bind(display, &wl_data_device_manager_interface);
+ if (manager == NULL) return -1;
+ struct wl_data_device *device = wl_data_device_manager_get_data_device(manager, seat);
+ struct wl_data_source *source = wl_data_device_manager_create_data_source(manager);
+ wl_data_source_offer(source, "text/plain");
+ wl_data_device_set_selection(device, source, serial);
+ return wl_display_roundtrip(display);
+}
 */
 import "C"
 
@@ -209,6 +220,14 @@ func (c *ToplevelClient) SetForeignParent(handle string) error {
 func (c *ToplevelClient) BindPrimarySelection() error {
 	if C.sysc_test_bind_primary(c.state.display) < 0 {
 		return errors.New("primary selection manager unavailable" + c.failure())
+	}
+	return nil
+}
+
+// Copy offers text as the clipboard, with the serial of the last key event.
+func (c *ToplevelClient) Copy() error {
+	if C.sysc_test_copy(c.state.display, c.state.seat, c.state.key_serial) < 0 {
+		return errors.New("copy failed" + c.failure())
 	}
 	return nil
 }
