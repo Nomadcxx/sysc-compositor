@@ -357,13 +357,18 @@ func (c *Compositor) windowSceneTarget(view *toplevelView, window wm.WindowSnaps
 	}
 	if grab := c.pointerGrab; grab != nil && grab.mode == grabResize && c.grabView == view {
 		// The client draws a new size some frames after it is asked to. Until
-		// then the edge across from the dragged one has to hold still.
-		x, y = placement.X+(placement.Width-width)/2, placement.Y+(placement.Height-height)/2
+		// then the edge across from the dragged one stays where the press
+		// found it. behind is how far the client has fallen back since.
+		slack := image.Pt(width-geometry.w, height-geometry.h)
+		behind := slack.Sub(grab.slack)
+		if !placement.Floating {
+			x, y = x-slack.X/2+grab.slack.X/2, y-slack.Y/2+grab.slack.Y/2
+		}
 		if grab.edges&edgeLeft != 0 {
-			x += width - geometry.w
+			x += behind.X
 		}
 		if grab.edges&edgeTop != 0 {
-			y += height - geometry.h
+			y += behind.Y
 		}
 	}
 	if window.Fullscreen {
@@ -372,6 +377,20 @@ func (c *Compositor) windowSceneTarget(view *toplevelView, window wm.WindowSnaps
 		}
 	}
 	return x, y, width, height
+}
+
+// sizeSlack is how much larger a view's place is than what it has drawn.
+func (c *Compositor) sizeSlack(view *toplevelView) image.Point {
+	if c.model != nil {
+		for _, window := range c.model.Snapshot().Windows {
+			if window.ID == view.id {
+				_, _, width, height := c.windowSceneTarget(view, window)
+				geometry := view.geometry()
+				return image.Pt(width-geometry.w, height-geometry.h)
+			}
+		}
+	}
+	return image.Point{}
 }
 
 func (c *Compositor) defaultColumnWidth(available int) int {

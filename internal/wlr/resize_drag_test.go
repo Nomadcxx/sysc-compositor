@@ -3,6 +3,7 @@ package wlr
 import (
 	"testing"
 
+	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 	"github.com/Nomadcxx/sysc-compositor/internal/wlr/testclient"
 )
 
@@ -58,6 +59,24 @@ func TestDragResizeFollowsThePointer(t *testing.T) {
 			pointer, keyboard = c.addFakePointer(), c.addFakeKeyboard()
 			c.animationConfig.Off = true
 			c.model.FocusWindow(view.id)
+			c.applyWorkspaceModel()
+		})
+		settle()
+		// A press on a window that has yet to draw its size moves nothing.
+		onCompositor(t, c, func() {
+			c.model.SetWindowHeightFor(view.id, layout.SizeChange{Fixed: 200})
+			c.applyWorkspaceModel()
+			x, y := view.treePosition()
+			keyboard.key(c.modKeycode(), true)
+			pointer.moveTo(float64(x+2), float64(y+2))
+			pointer.button(buttonRight, true)
+			if nowX, nowY := view.treePosition(); c.pointerGrab == nil || nowX != x || nowY != y {
+				t.Errorf("the press moved the window from (%d, %d) to (%d, %d), grab %+v", x, y, nowX, nowY, c.pointerGrab)
+			}
+			pointer.button(buttonRight, false)
+			keyboard.key(c.modKeycode(), false)
+			view.resizeClick = resizeClick{}
+			c.model.ResetWindowHeightFor(view.id)
 			c.applyWorkspaceModel()
 		})
 		settle()
