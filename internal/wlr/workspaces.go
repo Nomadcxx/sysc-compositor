@@ -27,6 +27,7 @@ static void sysc_workspace_set_enabled(struct wlr_scene_tree *tree, bool enabled
 import "C"
 
 import (
+	"image"
 	"time"
 	"unsafe"
 
@@ -354,12 +355,42 @@ func (c *Compositor) windowSceneTarget(view *toplevelView, window wm.WindowSnaps
 			height = max(1, placement.Height-2*border)
 		}
 	}
+	if grab := c.pointerGrab; grab != nil && grab.mode == grabResize && c.grabView == view {
+		// The client draws a new size some frames after it is asked to. Until
+		// then the edge across from the dragged one stays where the press
+		// found it. behind is how far the client has fallen back since.
+		slack := image.Pt(width-geometry.w, height-geometry.h)
+		behind := slack.Sub(grab.slack)
+		if !placement.Floating {
+			x, y = x-slack.X/2+grab.slack.X/2, y-slack.Y/2+grab.slack.Y/2
+		}
+		if grab.edges&edgeLeft != 0 {
+			x += behind.X
+		}
+		if grab.edges&edgeTop != 0 {
+			y += behind.Y
+		}
+	}
 	if window.Fullscreen {
 		if bounds, ok := c.outputLayoutBounds(window.Output); ok {
 			return bounds.X, bounds.Y, bounds.Width, bounds.Height
 		}
 	}
 	return x, y, width, height
+}
+
+// sizeSlack is how much larger a view's place is than what it has drawn.
+func (c *Compositor) sizeSlack(view *toplevelView) image.Point {
+	if c.model != nil {
+		for _, window := range c.model.Snapshot().Windows {
+			if window.ID == view.id {
+				_, _, width, height := c.windowSceneTarget(view, window)
+				geometry := view.geometry()
+				return image.Pt(width-geometry.w, height-geometry.h)
+			}
+		}
+	}
+	return image.Point{}
 }
 
 func (c *Compositor) defaultColumnWidth(available int) int {
@@ -439,6 +470,12 @@ func (c *Compositor) layoutWorkspaceModel() {
 			fullscreenByOutput[output] = view
 		}
 	}
+	// Niri animates neither the size a pointer drags out nor the windows that
+	// make room for it.
+	var dragResizing uint64
+	if c.pointerGrab != nil && c.pointerGrab.mode == grabResize && c.grabView != nil {
+		dragResizing = windows[c.grabView.id].WorkspaceID
+	}
 	for _, view := range c.views {
 		if view == nil || view.tree == nil || !view.mapped {
 			continue
@@ -507,7 +544,12 @@ func (c *Compositor) layoutWorkspaceModel() {
 				} else if currentX, currentY := view.layoutPosition(); targetX != currentX && targetY == currentY {
 					kind = c.animationConfig.HorizontalViewMovement
 				}
-				if window.WorkspaceID == c.model.ViewGestureWorkspace() && !window.Tile.Floating {
+				dragged := dragResizing != 0 && window.WorkspaceID == dragResizing
+				size := image.Pt(targetWidth, targetHeight)
+				if dragged {
+					view.dragSize = size
+				}
+				if dragged || window.WorkspaceID == c.model.ViewGestureWorkspace() && !window.Tile.Floating {
 					// The view stays under the pointer that drags it.
 					c.cancelAnimation(animationKey{owner: view.id, property: "x"})
 					c.cancelAnimation(animationKey{owner: view.id, property: "y"})
@@ -518,7 +560,8 @@ func (c *Compositor) layoutWorkspaceModel() {
 					c.setViewScenePosition(view, targetX, targetY)
 				}
 				c.setViewSceneEnabled(view, true)
-				if oldVisible && view.openAnimationFinished && targetWidth > 0 && targetHeight > 0 {
+				if oldVisible && view.openAnimationFinished && size != view.dragSize && targetWidth > 0 && targetHeight > 0 {
+					view.dragSize = image.Point{}
 					c.animateViewSize(view, targetWidth, targetHeight, c.animationConfig.WindowResize)
 				} else {
 					c.cancelResizeAnimation(view)

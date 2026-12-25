@@ -120,6 +120,7 @@ import "C"
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"os"
 	"strings"
@@ -165,7 +166,8 @@ type pointerGrab struct {
 	x, y             int
 	width, height    int
 	edges            uint32
-	floated          bool // the move made the window float, width by height
+	floated          bool        // the move made the window float, width by height
+	slack            image.Point // sizeSlack at the press
 }
 
 type pointerSwipeState struct {
@@ -259,6 +261,7 @@ type toplevelView struct {
 	resizeScaleY            float64
 	resizeTargetWidth       int
 	resizeTargetHeight      int
+	dragSize                image.Point // what a pointer resize last asked for; the client may draw it after the release
 	closeSnapshot           unsafe.Pointer
 	closeSnapshotTimer      *time.Timer
 	closeSnapshotGeneration uint64
@@ -1641,6 +1644,7 @@ func (c *Compositor) startPointerGrab(view *toplevelView, mode pointerGrabMode,
 	c.pointerGrab = &pointerGrab{
 		mode: mode, cursorX: float64(c.cursor.x), cursorY: float64(c.cursor.y),
 		x: int(x), y: int(y), width: width, height: height, edges: edges,
+		slack: c.sizeSlack(view),
 	}
 	c.grabView = view
 	c.grabButton = button
