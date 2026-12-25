@@ -120,6 +120,7 @@ import "C"
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"os"
 	"strings"
@@ -259,6 +260,7 @@ type toplevelView struct {
 	resizeScaleY            float64
 	resizeTargetWidth       int
 	resizeTargetHeight      int
+	dragSize                image.Point // what a pointer resize last asked for; the client may draw it after the release
 	closeSnapshot           unsafe.Pointer
 	closeSnapshotTimer      *time.Timer
 	closeSnapshotGeneration uint64
