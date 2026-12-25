@@ -14,6 +14,18 @@ static void sysc_cancel_native_drag(struct wlr_seat *seat) {
 		grab->interface->cancel(grab);
 	}
 }
+
+// Whether any client of the seat was ever sent serial. wlroots makes up a new
+// one for a data-control request, which no client has seen.
+static bool sysc_serial_was_sent(struct wlr_seat *seat, uint32_t serial) {
+	struct wlr_seat_client *client;
+	wl_list_for_each(client, &seat->clients, link) {
+		if (wlr_seat_client_validate_event_serial(client, serial)) {
+			return true;
+		}
+	}
+	return false;
+}
 */
 import "C"
 
@@ -43,11 +55,22 @@ func (c *Compositor) watchSelectionRequests() {
 		}),
 		AddListener(unsafe.Pointer(&c.seat.events.request_set_selection), func(data unsafe.Pointer) {
 			event := (*C.struct_wlr_seat_request_set_selection_event)(data)
-			C.wlr_seat_set_selection(c.seat, event.source, event.serial)
+			C.wlr_seat_set_selection(c.seat, event.source, c.selectionSerial(event.serial, c.seat.selection_serial))
 		}),
 		AddListener(unsafe.Pointer(&c.seat.events.request_set_primary_selection), func(data unsafe.Pointer) {
 			event := (*C.struct_wlr_seat_request_set_primary_selection_event)(data)
-			C.wlr_seat_set_primary_selection(c.seat, event.source, event.serial)
+			C.wlr_seat_set_primary_selection(c.seat, event.source, c.selectionSerial(event.serial, c.seat.primary_selection_serial))
 		}),
 	)
+}
+
+// selectionSerial is the serial that later copies are measured against. An
+// application drops its last copy before it offers the next, and a clipboard
+// manager may put the old text back between the two. Its request keeps the
+// last serial, or wlroots would reject the copy as older than the restore.
+func (c *Compositor) selectionSerial(requested, last C.uint32_t) C.uint32_t {
+	if bool(C.sysc_serial_was_sent(c.seat, requested)) {
+		return requested
+	}
+	return last
 }
