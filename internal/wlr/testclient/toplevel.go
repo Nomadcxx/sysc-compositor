@@ -458,7 +458,7 @@ struct sysc_idle_client {
 	double relative_dx, relative_dy;
 	struct wl_pointer *pointer;
 	struct wl_proxy *cursor_shape_device;
-	uint32_t enter_serial;
+	uint32_t enter_serial, key_serial;
 	bool entered;
 	struct wl_touch *touch;
 	int touch_downs, touch_ups, touch_motions, touch_frames, touch_cancels;
@@ -650,6 +650,7 @@ static void sysc_keyboard_leave(void *d, struct wl_keyboard *k, uint32_t serial,
 static void sysc_keyboard_key(void *data, struct wl_keyboard *keyboard, uint32_t serial, uint32_t time, uint32_t key, uint32_t state) {
 	struct sysc_idle_client *c = data;
 	c->last_key = key;
+	c->key_serial = serial;
 	if (state) c->key_presses++; else c->key_releases++;
 }
 static void sysc_keyboard_modifiers(void *data, struct wl_keyboard *keyboard, uint32_t serial,
