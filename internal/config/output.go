@@ -24,7 +24,9 @@ type OutputConfig struct {
 	Mode     *OutputMode
 	Modeline *Modeline
 	// VRR nil keeps variable refresh rate off.
-	VRR            *VRR
+	VRR *VRR
+	// HDR has no counterpart in Niri.
+	HDR            HDRConfig
 	FocusAtStartup bool
 	BackdropColor  *Color
 	HotCorners     *HotCorners
@@ -55,6 +57,26 @@ type Modeline struct {
 // VRR is a configured variable refresh rate: on, or on only while a window
 // that asks for it is shown.
 type VRR struct{ OnDemand bool }
+
+// HDRMode is when an output shows HDR.
+type HDRMode int
+
+const (
+	HDROff HDRMode = iota
+	HDROn
+	// HDRAuto is on while a fullscreen window shows HDR content.
+	HDRAuto
+)
+
+// HDRConfig is a configured HDR mode, with the brightness SDR white has while
+// HDR is on, in cd/m².
+type HDRConfig struct {
+	Mode     HDRMode
+	SDRWhite float64
+}
+
+// DefaultSDRWhite is the reference white of HDR video (ITU-R BT.2408).
+const DefaultSDRWhite = 203
 
 // Transform is an output transform, numbered as wl_output_transform.
 type Transform uint32
@@ -238,6 +260,10 @@ func (c *Config) output(n *document.Node) error {
 				return fmt.Errorf("variable-refresh-rate: %w", err)
 			}
 			output.VRR = &vrr
+		case "hdr":
+			if output.HDR, err = hdrNode(child); err != nil {
+				return fmt.Errorf("hdr: %w", err)
+			}
 		case "background-color", "backdrop-color":
 			color, err := colorArg(child)
 			if err != nil {
@@ -387,4 +413,42 @@ func vrrNode(n *document.Node) (VRR, error) {
 		vrr.OnDemand = value
 	}
 	return vrr, nil
+}
+
+func hdrNode(n *document.Node) (HDRConfig, error) {
+	if len(n.Children) != 0 {
+		return HDRConfig{}, fmt.Errorf("takes no children")
+	}
+	hdr := HDRConfig{SDRWhite: DefaultSDRWhite}
+	for key, property := range n.Properties {
+		if key != "sdr-white" {
+			return HDRConfig{}, fmt.Errorf("unexpected property `%s`", key)
+		}
+		switch value := property.Value.(type) {
+		case float64:
+			hdr.SDRWhite = value
+		case int64:
+			hdr.SDRWhite = float64(value)
+		default:
+			return HDRConfig{}, fmt.Errorf("`sdr-white` must be a number")
+		}
+		if !(hdr.SDRWhite >= 80 && hdr.SDRWhite <= 1000) {
+			return HDRConfig{}, fmt.Errorf("`sdr-white` must be from 80 to 1000")
+		}
+	}
+	mode, err := leadingStrings(n, 1, 1)
+	if err != nil {
+		return HDRConfig{}, err
+	}
+	switch mode[0] {
+	case "off":
+		hdr.Mode = HDROff
+	case "on":
+		hdr.Mode = HDROn
+	case "auto":
+		hdr.Mode = HDRAuto
+	default:
+		return HDRConfig{}, fmt.Errorf(`invalid mode %q, can be "off", "on" or "auto"`, mode[0])
+	}
+	return hdr, nil
 }

@@ -10,3 +10,5 @@ TestExplicitSyncVulkanClientPresentsAndReleases needs a render node with DRM syn
 # Needs wlr_scene_node_set_clip_box from our SceneFX fork (sysc-2493); the lane
 # installs the stock scenefx package.
 TestPartlyVisibleColumnStaysOffTheNextOutput
+# Needs HDR compositing from our SceneFX fork (sysc-2491).
+TestOutputHDR

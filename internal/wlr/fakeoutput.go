@@ -30,6 +30,7 @@ static void sysc_test_session_set_active(struct wlr_session *session, bool activ
 static void sysc_test_renderer_lost(struct wlr_renderer *renderer) {
 	wl_signal_emit_mutable(&renderer->events.lost,renderer);
 }
+#include <wlr/interfaces/wlr_output.h>
 #include <wlr/render/color.h>
 #include <wlr/types/wlr_gamma_control_v1.h>
 #include <wlr/types/wlr_output.h>
@@ -82,6 +83,65 @@ static void sysc_fake_fullscreen_request(struct wlr_xdg_toplevel *toplevel,
 		struct wlr_output *output) {
 	toplevel->requested.fullscreen = true;
 	toplevel->requested.fullscreen_output = output;
+}
+
+// A headless output that takes PQ and VRR as a monitor does, or refuses what the
+// test says. Headless itself knows neither, so it never sees them.
+static struct {
+	const struct wlr_output_impl *original;
+	uint32_t refused_format;
+	bool refuse_hdr, refuse_hdr_with_vrr;
+} sysc_test_monitor;
+
+static bool sysc_test_monitor_run(struct wlr_output *output, const struct wlr_output_state *state, bool commit) {
+	const uint32_t hidden = WLR_OUTPUT_STATE_IMAGE_DESCRIPTION | WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED;
+	bool hdr = (state->committed & WLR_OUTPUT_STATE_IMAGE_DESCRIPTION) ?
+		state->image_description != NULL : output->image_description != NULL;
+	bool vrr = (state->committed & WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED) ?
+		state->adaptive_sync_enabled : output->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED;
+	uint32_t format = (state->committed & WLR_OUTPUT_STATE_RENDER_FORMAT) ?
+		state->render_format : output->render_format;
+	if (hdr && (sysc_test_monitor.refuse_hdr || (vrr && sysc_test_monitor.refuse_hdr_with_vrr) ||
+			format == sysc_test_monitor.refused_format)) {
+		return false;
+	}
+	struct wlr_output_state rest = *state;
+	rest.committed &= ~hidden;
+	const struct wlr_output_impl *fake = output->impl;
+	output->impl = sysc_test_monitor.original;
+	bool ok = commit ? output->impl->commit(output, &rest) : output->impl->test(output, &rest);
+	output->impl = fake;
+	if (ok && commit) {
+		output->adaptive_sync_status = vrr ? WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED : WLR_OUTPUT_ADAPTIVE_SYNC_DISABLED;
+	}
+	return ok;
+}
+static bool sysc_test_monitor_test(struct wlr_output *output, const struct wlr_output_state *state) {
+	return sysc_test_monitor_run(output, state, false);
+}
+static bool sysc_test_monitor_commit(struct wlr_output *output, const struct wlr_output_state *state) {
+	return sysc_test_monitor_run(output, state, true);
+}
+static void sysc_test_monitor_destroy(struct wlr_output *output) {
+	output->impl = sysc_test_monitor.original;
+	output->impl->destroy(output);
+}
+static void sysc_test_monitor_refuse(bool hdr, bool hdr_with_vrr, uint32_t format) {
+	sysc_test_monitor.refuse_hdr = hdr;
+	sysc_test_monitor.refuse_hdr_with_vrr = hdr_with_vrr;
+	sysc_test_monitor.refused_format = format;
+}
+static void sysc_test_monitor_make(struct wlr_output *output) {
+	static struct wlr_output_impl impl;
+	impl = *output->impl;
+	impl.test = sysc_test_monitor_test;
+	impl.commit = sysc_test_monitor_commit;
+	impl.destroy = sysc_test_monitor_destroy;
+	sysc_test_monitor.original = output->impl;
+	output->impl = &impl;
+	output->adaptive_sync_supported = true;
+	output->supported_primaries = WLR_COLOR_NAMED_PRIMARIES_BT2020;
+	output->supported_transfer_functions = WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ;
 }
 
 static void sysc_fake_clear_fullscreen_output(struct wlr_xdg_toplevel *toplevel) {
@@ -294,4 +354,51 @@ func (b *headlessTestBackend) destroy() {
 	b.c.drop(b.newOutput)
 	C.wlr_backend_destroy(b.backend)
 	b.backend = nil
+}
+
+// addHDRTestOutput adds an output that takes PQ and VRR. One at a time.
+func addHDRTestOutput(c *Compositor, width, height uint32) (*headlessTestBackend, unsafe.Pointer, error) {
+	refuseHDRForTest(false, false, 0)
+	var added unsafe.Pointer
+	backend, err := addPreparedHeadlessTestOutput(c, width, height, func(output *C.struct_wlr_output) {
+		C.sysc_test_monitor_make(output)
+		added = unsafe.Pointer(output)
+	})
+	return backend, added, err
+}
+
+// refuseHDRForTest sets what the output of addHDRTestOutput refuses.
+func refuseHDRForTest(all, withVRR bool, format uint32) {
+	C.sysc_test_monitor_refuse(C.bool(all), C.bool(withVRR), C.uint32_t(format))
+}
+
+// outputSignalForTest is what an output sends now.
+type outputSignalForTest struct {
+	HDR, VRR bool
+	Format   uint32
+	Peak     float64
+}
+
+func outputSignalNow(pointer unsafe.Pointer) outputSignalForTest {
+	output := (*C.struct_wlr_output)(pointer)
+	signal := outputSignalForTest{
+		VRR:    output.adaptive_sync_status == C.WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED,
+		Format: uint32(output.render_format),
+	}
+	if description := output.image_description; description != nil {
+		signal.HDR = description.transfer_function == C.WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ &&
+			description.primaries == C.WLR_COLOR_NAMED_PRIMARIES_BT2020
+		signal.Peak = float64(description.max_cll)
+	}
+	return signal
+}
+
+func scheduleFramesForTest(c *Compositor) {
+	for output := range c.sceneOutputs {
+		C.wlr_output_schedule_frame((*C.struct_wlr_output)(output))
+	}
+}
+
+func outputScaleNow(output unsafe.Pointer) float64 {
+	return float64((*C.struct_wlr_output)(output).scale)
 }

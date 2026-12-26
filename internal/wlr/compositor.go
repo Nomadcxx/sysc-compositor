@@ -392,7 +392,9 @@ type Compositor struct {
 	outputLoggerToken   uintptr
 	outputProtocolEdits map[*C.struct_wlr_output_configuration_v1]*outputProtocolEdit
 	vrrRequested        map[unsafe.Pointer]bool
-	scanoutLogs         map[string]*scanoutLog // by connector
+	hdrRequested        map[unsafe.Pointer]hdrRequest
+	hdrBlocked          map[unsafe.Pointer]bool // until the config is applied again
+	scanoutLogs         map[string]*scanoutLog  // by connector
 
 	// The session lock (lock.go). lock is the live locker, or nil; the
 	// session can stay sealed (sessionLocked) with no locker after a crash.
@@ -569,7 +571,6 @@ func NewWith(opts Options) (*Compositor, error) {
 	c.disablePowerKeyHandling = opts.DisablePowerKeyHandling
 	c.trackLayoutWindow = opts.TrackLayoutWindow
 	c.focusFollowsMouse, c.warpMouseToFocus = opts.FocusFollowsMouse, opts.WarpMouseToFocus
-	c.configurePointerHiding(opts.HideCursorWhenTyping, opts.HideCursorAfterInactive)
 	c.blurConfig = opts.Blur
 	c.screenshotPattern = opts.ScreenshotPath
 	c.hotkeyOverlay.open = opts.ShowHotkeyOverlayAtStartup
@@ -804,6 +805,8 @@ func NewWith(opts Options) (*Compositor, error) {
 	if err := c.startPost(); err != nil {
 		return nil, err
 	}
+	// Its timer posts, so it starts after the queue.
+	c.configurePointerHiding(opts.HideCursorWhenTyping, opts.HideCursorAfterInactive)
 	if err := c.initializeDebug(); err != nil {
 		return nil, err
 	}

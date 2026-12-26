@@ -168,3 +168,29 @@ func TestOutputNamesSortLikeNiri(t *testing.T) {
 		t.Errorf("order = %v, want %v", got, want)
 	}
 }
+
+// TestOutputHDR: HDR is off unless asked for, and SDR white is 203 cd/m²
+// unless given.
+func TestOutputHDR(t *testing.T) {
+	for node, want := range map[string]HDRConfig{
+		``:                          {},
+		`hdr "off"`:                 {Mode: HDROff, SDRWhite: 203},
+		`hdr "auto"`:                {Mode: HDRAuto, SDRWhite: 203},
+		`hdr "on" sdr-white=250`:    {Mode: HDROn, SDRWhite: 250},
+		`hdr "on" sdr-white=80.5`:   {Mode: HDROn, SDRWhite: 80.5},
+		`hdr "auto" sdr-white=1000`: {Mode: HDRAuto, SDRWhite: 1000},
+	} {
+		cfg, err := Parse("outputs.kdl", []byte("output \"DP-1\" {\n"+node+"\n}"))
+		if err != nil {
+			t.Errorf("%s: %v", node, err)
+		} else if got := cfg.Outputs[0].HDR; got != want {
+			t.Errorf("%s = %+v, want %+v", node, got, want)
+		}
+	}
+	for _, node := range []string{`hdr`, `hdr "yes"`, `hdr true`, `hdr "on" "auto"`, `hdr "on" sdr-white=79`,
+		`hdr "on" sdr-white=1001`, `hdr "on" sdr-white="203"`, `hdr "on" peak=400`, `hdr "on" { a; }`} {
+		if _, err := Parse("outputs.kdl", []byte("output \"DP-1\" {\n"+node+"\n}")); err == nil {
+			t.Errorf("%s was accepted", node)
+		}
+	}
+}
