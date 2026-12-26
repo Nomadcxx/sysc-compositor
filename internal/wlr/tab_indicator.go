@@ -169,7 +169,7 @@ func (c *Compositor) syncTabIndicators() {
 			}
 		}
 		// Niri hides the indicator unless the column is in its normal sizing.
-		if activeView == nil || !activeView.mapped || !activeView.presentationVisible ||
+		if activeView == nil || !activeView.mapped || !activeView.presentationVisible || activeView.offOutput ||
 			activeView.fullscreen || activeView.maximized {
 			continue
 		}

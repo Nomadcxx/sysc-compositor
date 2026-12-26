@@ -50,9 +50,9 @@ func (c *Compositor) syncWorkspaceOutput(output unsafe.Pointer) {
 	}
 	name := C.GoString((*C.struct_wlr_output)(output).name)
 	usable := c.usable[output]
+	var full C.struct_wlr_box
+	C.sysc_workspace_output_layout_box(c.layout, (*C.struct_wlr_output)(output), &full)
 	if usable.w <= 0 || usable.h <= 0 {
-		var full C.struct_wlr_box
-		C.sysc_workspace_output_layout_box(c.layout, (*C.struct_wlr_output)(output), &full)
 		usable = rect{int(full.x), int(full.y), int(full.width), int(full.height)}
 	}
 	bounds := layout.Bounds{X: usable.x, Y: usable.y, Width: usable.w, Height: usable.h}
@@ -73,6 +73,7 @@ func (c *Compositor) syncWorkspaceOutput(output unsafe.Pointer) {
 		override = WorkspaceLayoutFromConfig(section.Layout, c.layoutOptions.TabIndicator)
 	}
 	c.model.SetOutputLayout(name, override)
+	c.model.SetOutputArea(name, layout.Bounds{X: int(full.x), Y: int(full.y), Width: int(full.width), Height: int(full.height)})
 	c.applyWorkspaceModel()
 	if added && c.model.Snapshot().FocusedOutput == name {
 		c.activateWorkspaceFocus()
@@ -88,8 +89,8 @@ func (c *Compositor) removeWorkspaceOutput(name string) {
 	c.activateWorkspaceFocus()
 }
 
-// SetFullscreen changes the server-side xdg fullscreen state while retaining
-// the workspace placement for restoration after the client acknowledges exit.
+// SetFullscreen makes a window's column fullscreen or ends that. The layout
+// tells the client, and gives it its size.
 func (c *Compositor) SetFullscreen(id uint64, fullscreen bool) bool {
 	if c.model == nil {
 		return false
@@ -103,21 +104,6 @@ func (c *Compositor) SetFullscreen(id uint64, fullscreen bool) bool {
 	}
 	if view == nil || !c.model.SetFullscreen(id, fullscreen) {
 		return false
-	}
-	C.wlr_xdg_toplevel_set_fullscreen(view.toplevel, C.bool(fullscreen))
-	if fullscreen {
-		for output := range c.sceneOutputs {
-			if C.GoString((*C.struct_wlr_output)(output).name) != c.outputNameForView(view) {
-				continue
-			}
-			var bounds C.struct_wlr_box
-			C.sysc_workspace_output_layout_box(c.layout, (*C.struct_wlr_output)(output), &bounds)
-			C.wlr_xdg_toplevel_set_size(view.toplevel, bounds.width, bounds.height)
-			C.sysc_workspace_set_position(view.tree, bounds.x, bounds.y)
-			break
-		}
-	} else {
-		C.wlr_xdg_toplevel_set_size(view.toplevel, 0, 0)
 	}
 	c.applyWorkspaceModel()
 	c.notifyWindowStateChanged()
@@ -372,9 +358,7 @@ func (c *Compositor) windowSceneTarget(view *toplevelView, window wm.WindowSnaps
 		}
 	}
 	if window.Fullscreen {
-		if bounds, ok := c.outputLayoutBounds(window.Output); ok {
-			return bounds.X, bounds.Y, bounds.Width, bounds.Height
-		}
+		return placement.X, placement.Y, placement.Width, placement.Height
 	}
 	return x, y, width, height
 }
@@ -426,8 +410,12 @@ func (c *Compositor) layoutWorkspaceModel() {
 	}
 	snapshot := c.model.Snapshot()
 	activeWorkspaceByID := make(map[uint64]bool, len(snapshot.Workspaces))
+	coveringWindows := make(map[uint64]bool)
 	for _, workspace := range snapshot.Workspaces {
 		activeWorkspaceByID[workspace.ID] = workspace.IsActive
+		if workspace.IsActive && workspace.FullscreenWindowID != 0 {
+			coveringWindows[workspace.FullscreenWindowID] = true
+		}
 	}
 	activeWindowIDs := activeWindowIDsForWorkspaces(snapshot.Workspaces)
 	workspaceNames := workspaceNamesByID(snapshot.Workspaces)
@@ -453,23 +441,6 @@ func (c *Compositor) layoutWorkspaceModel() {
 	for _, window := range snapshot.Windows {
 		windows[window.ID] = window
 	}
-	fullscreenByOutput := make(map[string]*toplevelView)
-	for _, view := range c.views {
-		if view == nil || view.toplevel == nil || !view.mapped || !bool(view.toplevel.base.surface.mapped) {
-			continue
-		}
-		window, exists := windows[view.id]
-		if !exists || !activeWorkspaceByID[window.WorkspaceID] || !window.Fullscreen {
-			continue
-		}
-		// The WM model owns output assignment. A client request is applied to
-		// the model before this reconciliation, so key visibility by the same
-		// assigned output used below for each window.
-		output := window.Output
-		if current := fullscreenByOutput[output]; current == nil || view.touched > current.touched {
-			fullscreenByOutput[output] = view
-		}
-	}
 	// Niri animates neither the size a pointer drags out nor the windows that
 	// make room for it.
 	var dragResizing uint64
@@ -494,10 +465,9 @@ func (c *Compositor) layoutWorkspaceModel() {
 		oldOutput := view.outputName
 		newlyTracked := view.workspaceID == 0
 		visible := activeWorkspaceByID[window.WorkspaceID] && window.Tile.Visible
-		if fullscreen := fullscreenByOutput[window.Output]; fullscreen != nil {
-			visible = fullscreen == view
-		}
 		view.fullscreen = window.Fullscreen
+		view.coversOutput = coveringWindows[view.id]
+		c.syncNativeFullscreen(view, window.Fullscreen || window.WindowedFullscreen)
 		c.syncNativeMaximized(view, window.Tile.Maximized && !window.Fullscreen)
 		view.maximized = window.Tile.Maximized
 		if view.floating != window.Tile.Floating {
@@ -509,81 +479,61 @@ func (c *Compositor) layoutWorkspaceModel() {
 		c.resolveViewDecorations(view, workspaceNames[window.WorkspaceID])
 		view.workspaceIndex = workspaceIndex(snapshot.Workspaces, window.WorkspaceID)
 		view.outputName = window.Output
+		view.tile = image.Pt(window.Tile.Width, window.Tile.Height)
 		targetX, targetY, targetWidth, targetHeight := c.windowSceneTarget(view, window)
-		if view.fullscreen {
-			c.cancelResizeAnimation(view)
+		view.presentationVisible = visible
+		if !visible {
 			c.cancelAnimation(animationKey{owner: view.id, property: "x"})
 			c.cancelAnimation(animationKey{owner: view.id, property: "y"})
-			view.presentationVisible = visible
-			c.setViewSceneEnabled(view, visible)
-			c.setViewAppearanceEnabled(view, visible)
-
-		} else {
-			view.presentationVisible = visible
-			if !visible {
-				c.cancelAnimation(animationKey{owner: view.id, property: "x"})
-				c.cancelAnimation(animationKey{owner: view.id, property: "y"})
-				c.cancelResizeAnimation(view)
-				c.setViewSceneEnabled(view, false)
-				c.setViewAppearanceEnabled(view, false)
-				// The overview draws a hidden workspace's windows from here.
-				c.setViewScenePosition(view, targetX, targetY)
-				if targetWidth > 0 && targetHeight > 0 {
-					c.requestWindowSize(view, targetWidth, targetHeight)
-				}
-				continue
-			}
-			if newlyTracked {
-				c.setViewScenePosition(view, targetX, targetY)
-				c.setViewSceneEnabled(view, true)
-			} else {
-				kind := c.animationConfig.WindowMovement
-				geometry := view.geometry()
-				if targetWidth != geometry.w || targetHeight != geometry.h {
-					kind = c.animationConfig.WindowResize
-				} else if currentX, currentY := view.layoutPosition(); targetX != currentX && targetY == currentY {
-					kind = c.animationConfig.HorizontalViewMovement
-				}
-				dragged := dragResizing != 0 && window.WorkspaceID == dragResizing
-				size := image.Pt(targetWidth, targetHeight)
-				if dragged {
-					view.dragSize = size
-				}
-				if dragged || window.WorkspaceID == c.model.ViewGestureWorkspace() && !window.Tile.Floating {
-					// The view stays under the pointer that drags it.
-					c.cancelAnimation(animationKey{owner: view.id, property: "x"})
-					c.cancelAnimation(animationKey{owner: view.id, property: "y"})
-					c.setViewScenePosition(view, targetX, targetY)
-				} else if oldVisible && oldOutput == window.Output {
-					c.animateViewPosition(view, targetX, targetY, kind, nil)
-				} else {
-					c.setViewScenePosition(view, targetX, targetY)
-				}
-				c.setViewSceneEnabled(view, true)
-				if oldVisible && view.openAnimationFinished && size != view.dragSize && targetWidth > 0 && targetHeight > 0 {
-					view.dragSize = image.Point{}
-					c.animateViewSize(view, targetWidth, targetHeight, c.animationConfig.WindowResize)
-				} else {
-					c.cancelResizeAnimation(view)
-				}
-			}
+			c.cancelResizeAnimation(view)
+			c.setViewSceneEnabled(view, false)
+			c.setViewAppearanceEnabled(view, false)
+			// The overview draws a hidden workspace's windows from here.
+			c.setViewScenePosition(view, targetX, targetY)
 			if targetWidth > 0 && targetHeight > 0 {
 				c.requestWindowSize(view, targetWidth, targetHeight)
 			}
+			continue
+		}
+		if newlyTracked {
+			c.setViewScenePosition(view, targetX, targetY)
+			c.setViewSceneEnabled(view, true)
+		} else {
+			kind := c.animationConfig.WindowMovement
+			geometry := view.geometry()
+			if targetWidth != geometry.w || targetHeight != geometry.h {
+				kind = c.animationConfig.WindowResize
+			} else if currentX, currentY := view.layoutPosition(); targetX != currentX && targetY == currentY {
+				kind = c.animationConfig.HorizontalViewMovement
+			}
+			dragged := dragResizing != 0 && window.WorkspaceID == dragResizing
+			size := image.Pt(targetWidth, targetHeight)
+			if dragged {
+				view.dragSize = size
+			}
+			if dragged || window.WorkspaceID == c.model.ViewGestureWorkspace() && !window.Tile.Floating {
+				// The view stays under the pointer that drags it.
+				c.cancelAnimation(animationKey{owner: view.id, property: "x"})
+				c.cancelAnimation(animationKey{owner: view.id, property: "y"})
+				c.setViewScenePosition(view, targetX, targetY)
+			} else if oldVisible && oldOutput == window.Output {
+				c.animateViewPosition(view, targetX, targetY, kind, nil)
+			} else {
+				c.setViewScenePosition(view, targetX, targetY)
+			}
+			c.setViewSceneEnabled(view, true)
+			if oldVisible && !view.fullscreen && view.openAnimationFinished && size != view.dragSize && targetWidth > 0 && targetHeight > 0 {
+				view.dragSize = image.Point{}
+				c.animateViewSize(view, targetWidth, targetHeight, c.animationConfig.WindowResize)
+			} else {
+				c.cancelResizeAnimation(view)
+			}
+		}
+		if targetWidth > 0 && targetHeight > 0 {
+			c.requestWindowSize(view, targetWidth, targetHeight)
 		}
 		if visible && !view.openAnimationStarted {
 			c.startWindowOpen(view)
-		}
-		if view.fullscreen {
-			if bounds, ok := c.outputLayoutBounds(window.Output); ok {
-				if x, y := view.layoutPosition(); x != bounds.X || y != bounds.Y {
-					c.setViewScenePosition(view, bounds.X, bounds.Y)
-				}
-				if int(view.toplevel.scheduled.width) != bounds.Width || int(view.toplevel.scheduled.height) != bounds.Height {
-					c.requestWindowSize(view, bounds.Width, bounds.Height)
-				}
-			}
-			continue
 		}
 	}
 	var floating []uint64

@@ -251,10 +251,10 @@ func (c *Compositor) createLayerTrees() bool {
 	return true
 }
 
-// rendersAboveTopLayer is Niri's render_above_top_layer for one output: its
-// active workspace shows a fullscreen window and the view is still, so the
-// window draws over the Top layer. A workspace switch or the overview puts the
-// Top layer back on top; windowed fullscreen never counts.
+// rendersAboveTopLayer is Niri's render_above_top_layer for one output: the
+// focused column of its active workspace is fullscreen and the view is still, so
+// the window draws over the Top layer. A workspace switch or the overview puts
+// the Top layer back on top; windowed fullscreen never counts.
 func (c *Compositor) rendersAboveTopLayer(output string) bool {
 	if c.model == nil || c.overviewShown() || c.animations[workspaceSwitchKey(output)] != nil {
 		return false
@@ -263,8 +263,10 @@ func (c *Compositor) rendersAboveTopLayer(output string) bool {
 		return false
 	}
 	for _, view := range c.views {
-		if view != nil && view.mapped && view.fullscreen && view.presentationVisible && view.outputName == output {
-			return true
+		if view != nil && view.mapped && view.coversOutput && view.presentationVisible && view.outputName == output {
+			return view.workspaceID != c.model.ViewGestureWorkspace() &&
+				!c.hasAnimation(animationKey{owner: view.id, property: "x"}) &&
+				!c.hasAnimation(animationKey{owner: view.id, property: "y"})
 		}
 	}
 	return false

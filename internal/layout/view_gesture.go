@@ -25,8 +25,8 @@ func (w *Workspace) SetViewOffset(offset int) bool {
 // columnArea is the area a column aligns with, as its offset from the working
 // area's left edge and its width, and the padding it keeps inside that area.
 func (w *Workspace) columnArea(index int) (left, width, padding int) {
-	if w.columns[index].maximized {
-		return w.maximizedBounds.X - w.bounds.X, w.maximizedBounds.Width, 0
+	if area, full := w.fullArea(index); full {
+		return area.X - w.bounds.X, area.Width, 0
 	}
 	return 0, w.bounds.Width, max(0, min(w.gap, (w.bounds.Width-w.columnWidthAt(index))/2))
 }

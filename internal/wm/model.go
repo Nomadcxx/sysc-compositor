@@ -61,9 +61,11 @@ type WorkspaceLayout struct {
 }
 
 type outputState struct {
-	layout      *WorkspaceLayout
-	name        string
-	bounds      layout.Bounds
+	layout *WorkspaceLayout
+	name   string
+	bounds layout.Bounds
+	// area is the whole output, panels included, once SetOutputArea gave it.
+	area        layout.Bounds
 	columnWidth int
 	gap         int
 	workspaces  []*workspaceState
@@ -111,13 +113,15 @@ type Model struct {
 	resizedWindows      map[uint64]windowSize
 	floatingWindows     map[uint64]layout.Bounds
 	fullscreenFloat     map[uint64]fullscreenRestore
-	fullscreen          map[uint64]bool
-	windowedFull        map[uint64]bool
-	urgent              map[uint64]bool
-	sizeHints           map[uint64]windowSizeHints
-	focusedOutput       string
-	nextWorkspaceID     uint64
-	workspaceConfig     []WorkspaceConfig
+	// fullscreen holds windows without a place in a strip; a placed window's
+	// column has the state.
+	fullscreen      map[uint64]bool
+	windowedFull    map[uint64]bool
+	urgent          map[uint64]bool
+	sizeHints       map[uint64]windowSizeHints
+	focusedOutput   string
+	nextWorkspaceID uint64
+	workspaceConfig []WorkspaceConfig
 	// presetColumnWidths, presetWindowHeights, defaultDisplay and
 	// centerFocusedColumn are the config-wide layout values; the workspaces
 	// without their own override use them.
@@ -151,6 +155,9 @@ type WorkspaceSnapshot struct {
 	ActiveWindowID *uint64
 	WindowIDs      []uint64
 	IsUrgent       bool
+	// FullscreenWindowID is the shown window of the focused column when that
+	// column is fullscreen, else zero.
+	FullscreenWindowID uint64
 }
 
 // WindowSnapshot carries workspace membership and tile position.
@@ -267,7 +274,7 @@ func (m *Model) RemoveOutput(name string) {
 	}
 	target := m.outputs[m.focusedOutput]
 	if target == nil {
-		target = &outputState{bounds: out.bounds, columnWidth: out.columnWidth, gap: out.gap}
+		target = &outputState{bounds: out.bounds, area: out.area, columnWidth: out.columnWidth, gap: out.gap}
 		m.detached = target
 	}
 	insert := max(0, len(target.workspaces)-1)
@@ -321,6 +328,20 @@ func (m *Model) SetOutputGeometry(name string, bounds layout.Bounds, columnWidth
 	return true
 }
 
+// SetOutputArea gives the whole area of an output, which its fullscreen windows
+// cover.
+func (m *Model) SetOutputArea(name string, area layout.Bounds) bool {
+	out := m.outputs[name]
+	if out == nil || out.area == area {
+		return false
+	}
+	out.area = area
+	for _, workspace := range out.workspaces {
+		m.applyWorkspaceLayout(out, workspace)
+	}
+	return true
+}
+
 // workspaceGeometry returns the column width and the gap of a workspace: the
 // values of its output, with the workspace's own layout merged over them.
 func (m *Model) workspaceGeometry(out *outputState, workspace *workspaceState) (int, int) {
@@ -358,6 +379,9 @@ func (m *Model) applyWorkspaceLayout(out *outputState, workspace *workspaceState
 	width, gap := m.workspaceGeometry(out, workspace)
 	workspace.strip.SetGeometry(m.workspaceBounds(out, workspace), width, gap)
 	workspace.strip.SetMaximizedBounds(out.bounds)
+	if out.area.Width > 0 && out.area.Height > 0 {
+		workspace.strip.SetFullscreenBounds(out.area)
+	}
 	widths, heights := m.presetSizes(workspace)
 	workspace.strip.SetPresetSizes(widths, heights)
 	workspace.strip.SetDefaultColumnDisplay(m.columnDisplay(workspace))
@@ -631,6 +655,31 @@ func (m *Model) mapWindowOnWorkspace(id uint64, out *outputState, workspace *wor
 			delete(m.fullscreenFloat, id)
 		}
 	}
+	if m.fullscreen[id] {
+		workspace.strip.SetFullscreen(id, true)
+		delete(m.fullscreen, id)
+	}
+}
+
+// isFullscreen reports a window's fullscreen state, placed or not.
+func (m *Model) isFullscreen(id uint64) bool {
+	if workspace := m.workspaceByID(m.windows[id].workspaceID); workspace != nil {
+		return workspace.strip.IsFullscreen(id)
+	}
+	return m.fullscreen[id]
+}
+
+// setFullscreen changes that state.
+func (m *Model) setFullscreen(id uint64, fullscreen bool) {
+	if workspace := m.workspaceByID(m.windows[id].workspaceID); workspace != nil {
+		if workspace.strip.SetFullscreen(id, fullscreen) && !fullscreen {
+			m.rememberFloatingGeometry(workspace.strip, id)
+		}
+	} else if fullscreen {
+		m.fullscreen[id] = true
+	} else {
+		delete(m.fullscreen, id)
+	}
 }
 
 // RemapWindow moves an unmapped toplevel's retained policy to its fresh mapping
@@ -756,6 +805,9 @@ func (m *Model) RemoveWindow(id uint64) (uint64, bool) {
 			m.floatingWindows[id] = layout.Bounds{
 				X: placement.X, Y: placement.Y, Width: placement.Width, Height: placement.Height,
 			}
+		}
+		if workspace.strip.IsFullscreen(id) {
+			m.fullscreen[id] = true
 		}
 		workspace.strip.RemoveWindow(id)
 		m.reconcile(out)
@@ -1013,17 +1065,6 @@ func (m *Model) SetMaximized(id uint64, maximize bool) bool {
 	if changed {
 		if maximize {
 			delete(m.floatingWindows, id)
-		} else if m.fullscreen[id] {
-			// Unmaximize changes the underlying sizing mode. Keep a restored
-			// floating window tiled until fullscreen itself ends.
-			out, _, workspace := m.workspaceLocation(m.windows[id].workspaceID)
-			if placement, exists := workspace.strip.Placement(id); exists && placement.Floating {
-				bounds := layout.Bounds{X: placement.X, Y: placement.Y, Width: placement.Width, Height: placement.Height}
-				m.fullscreenFloat[id] = fullscreenRestore{bounds: bounds, area: out.bounds}
-				workspace.strip.SetWindowFloating(id, false, layout.Bounds{})
-				delete(m.floatingWindows, id)
-				m.reconcile(out)
-			}
 		} else {
 			m.restoreFloatingAfterFullscreen(id)
 		}
@@ -1039,7 +1080,7 @@ func (m *Model) SetFullscreen(id uint64, fullscreen bool) bool {
 		return false
 	}
 	if fullscreen {
-		if m.fullscreen[id] && !m.windowedFull[id] {
+		if m.isFullscreen(id) && !m.windowedFull[id] {
 			return false
 		}
 		if _, restoring := m.fullscreenFloat[id]; !restoring {
@@ -1060,7 +1101,7 @@ func (m *Model) SetFullscreen(id uint64, fullscreen bool) bool {
 				}
 			}
 		}
-		m.fullscreen[id] = true
+		m.setFullscreen(id, true)
 		delete(m.windowedFull, id)
 		return true
 	}
@@ -1069,16 +1110,16 @@ func (m *Model) SetFullscreen(id uint64, fullscreen bool) bool {
 		m.restoreFloatingAfterFullscreen(id)
 		return true
 	}
-	if !m.fullscreen[id] {
+	if !m.isFullscreen(id) {
 		return false
 	}
-	delete(m.fullscreen, id)
+	m.setFullscreen(id, false)
 	m.restoreFloatingAfterFullscreen(id)
 	return true
 }
 
 func (m *Model) restoreFloatingAfterFullscreen(id uint64) {
-	if m.fullscreen[id] || m.IsMaximized(id) {
+	if m.isFullscreen(id) || m.IsMaximized(id) {
 		return
 	}
 	restore, ok := m.fullscreenFloat[id]
@@ -1125,7 +1166,7 @@ func (m *Model) SetWindowedFullscreen(id uint64, fullscreen bool) bool {
 		return false
 	}
 	if fullscreen {
-		delete(m.fullscreen, id)
+		m.setFullscreen(id, false)
 		m.windowedFull[id] = true
 		m.restoreFloatingAfterFullscreen(id)
 	} else {
@@ -2203,11 +2244,12 @@ func (m *Model) Snapshot() Snapshot {
 			if id, ok := workspace.strip.FocusedWindow(); ok {
 				workspaceSnapshot.ActiveWindowID = &id
 			}
+			workspaceSnapshot.FullscreenWindowID, _ = workspace.strip.FocusedFullscreen()
 			snapshot.Workspaces = append(snapshot.Workspaces, workspaceSnapshot)
 			for _, placement := range placements {
 				snapshot.Windows = append(snapshot.Windows, WindowSnapshot{
 					ID: placement.ID, Output: name, WorkspaceID: workspace.id,
-					Column: placement.Column, Fullscreen: m.fullscreen[placement.ID],
+					Column: placement.Column, Fullscreen: placement.Fullscreen,
 					WindowedFullscreen: m.windowedFull[placement.ID],
 					IsUrgent:           m.urgent[placement.ID], Tile: placement,
 				})

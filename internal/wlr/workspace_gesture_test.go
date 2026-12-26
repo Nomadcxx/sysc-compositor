@@ -106,8 +106,8 @@ func TestWorkspaceSwipeFollowsTheFingers(t *testing.T) {
 			if want := upperRest - int(math.Round(0.1*float64(height))); y(upper) != want {
 				t.Errorf("a tenth of a workspace in: upper at %d, want %d", y(upper), want)
 			}
-			if want := lowerRest + int(math.Round(0.9*float64(height))); !drawn(lower) || y(lower) != want {
-				t.Errorf("next workspace drawn %v at %d, want at %d", drawn(lower), y(lower), want)
+			if want := lowerRest + int(math.Round(0.9*float64(height))); !lower.presentationVisible || y(lower) != want {
+				t.Errorf("next workspace shown %v at %d, want at %d", lower.presentationVisible, y(lower), want)
 			}
 			if focusedWorkspaceID(c) != first {
 				t.Error("the workspace switched before the fingers lifted")
@@ -122,6 +122,9 @@ func TestWorkspaceSwipeFollowsTheFingers(t *testing.T) {
 			pointer.swipeBeginAt(4000, 3)
 			pointer.swipeUpdateAt(4010, 3, 0, 30)
 			pointer.swipeUpdateAt(4020, 3, 0, 150)
+			if !drawn(lower) {
+				t.Errorf("past halfway: the next workspace is in view at %d and not drawn", y(lower))
+			}
 			pointer.swipeEndAt(6000, false)
 			if focusedWorkspaceID(c) == first || y(lower) != lowerRest || !drawn(lower) || drawn(upper) {
 				t.Errorf("a swipe past halfway: switched %v, lower at %d (want %d), upper drawn %v",
