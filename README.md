@@ -39,6 +39,19 @@ recipes, `sysc-compositor` and `sysc-compositor-git`, live in
 [Nomadcxx/sysc](https://github.com/Nomadcxx/sysc) under `aur/`. Distribution repositories
 are listed here as each one is published.
 
+**Smoother under load (optional).** The compositor asks for real-time scheduling, so that a
+busy CPU does not make it miss frames. Most systems refuse that by default, and it then runs
+as usual. To allow it, create `/etc/systemd/system/user@.service.d/realtime.conf` with this
+content and restart the computer:
+
+```ini
+[Service]
+LimitRTPRIO=1
+```
+
+This lets every program in your user sessions ask for the lowest real-time priority. The log
+says `real-time scheduling is on` when it worked.
+
 ## Commands
 
 ```
