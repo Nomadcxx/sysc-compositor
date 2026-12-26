@@ -28,6 +28,7 @@ func editOutputConfig(section config.OutputConfig, raw json.RawMessage) (config.
 		var fields struct {
 			Mode, Scale, Position json.RawMessage
 			Transform             string
+			SDRWhite              *float64 `json:"sdr_white"`
 			Vrr                   struct {
 				Vrr      bool
 				OnDemand bool `json:"on_demand"`
@@ -98,6 +99,20 @@ func editOutputConfig(section config.OutputConfig, raw json.RawMessage) (config.
 			if fields.Vrr.Vrr {
 				section.VRR = &config.VRR{OnDemand: fields.Vrr.OnDemand}
 			}
+		case "Hdr":
+			var mode string
+			_ = json.Unmarshal(fields.Mode, &mode)
+			sdrWhite := section.HDR.SDRWhite
+			if fields.SDRWhite != nil {
+				sdrWhite = *fields.SDRWhite
+			} else if sdrWhite == 0 {
+				sdrWhite = config.DefaultSDRWhite
+			}
+			hdr, err := config.NewHDR(mode, sdrWhite)
+			if err != nil {
+				return section, err
+			}
+			section.HDR = hdr
 		}
 	}
 	return section, nil
@@ -156,6 +171,13 @@ func (c *Compositor) ConfigureOutput(request ipc.OutputRequest) (string, error) 
 	if err = c.applyOutputConfigsMode(changed); err != nil {
 		c.outputConfigs = previous
 		return "", err
+	}
+	// Switch now rather than with the next frame, so that a client which asks
+	// after this reply sees what came of it.
+	for pointer := range changed {
+		if scene := c.sceneOutputs[pointer]; scene != nil {
+			c.syncOutputHDR(pointer, scene)
+		}
 	}
 	c.refreshState()
 	return result, nil

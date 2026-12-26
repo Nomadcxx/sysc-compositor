@@ -393,8 +393,9 @@ type Compositor struct {
 	outputProtocolEdits map[*C.struct_wlr_output_configuration_v1]*outputProtocolEdit
 	vrrRequested        map[unsafe.Pointer]bool
 	hdrRequested        map[unsafe.Pointer]hdrRequest
-	hdrBlocked          map[unsafe.Pointer]bool // until the config is applied again
-	scanoutLogs         map[string]*scanoutLog  // by connector
+	hdrBlocked          map[unsafe.Pointer]bool   // until the config is applied again
+	hdrNotes            map[unsafe.Pointer]string // why an output refused HDR
+	scanoutLogs         map[string]*scanoutLog    // by connector
 
 	// The session lock (lock.go). lock is the live locker, or nil; the
 	// session can stay sealed (sessionLocked) with no locker after a crash.

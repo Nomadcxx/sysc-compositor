@@ -47,7 +47,7 @@ func TestNiriOutputChangeWaitsForResult(t *testing.T) {
 func TestNiriOutputSnapshotConversion(t *testing.T) {
 	serial := "123"
 	physical := [2]uint32{310, 170}
-	current := uint32(1)
+	current, note := uint32(1), "refused"
 	logical := &wlr.LogicalOutputSnapshot{
 		X: -1920, Y: 0, Width: 1920, Height: 1080, Scale: 1.25, Transform: 1,
 	}
@@ -59,6 +59,7 @@ func TestNiriOutputSnapshotConversion(t *testing.T) {
 			{Width: 1920, Height: 1080, RefreshRate: 144_000, Preferred: true},
 		},
 		CurrentMode: &current, VRRSupported: true, VRREnabled: true, Logical: logical,
+		HDR: wlr.HDRSnapshot{Supported: true, Mode: config.HDROn, SDRWhite: 250, Note: "refused"},
 	})
 	want := ipc.Output{
 		Name: "DP-1", Make: "Acme", Model: "Panel", Serial: &serial, PhysicalSize: &physical,
@@ -67,6 +68,7 @@ func TestNiriOutputSnapshotConversion(t *testing.T) {
 			{Width: 1920, Height: 1080, RefreshRate: 144_000, IsPreferred: true},
 		},
 		CurrentMode: &current, VrrSupported: true, VrrEnabled: true,
+		HDR: &ipc.OutputHDR{Supported: true, Mode: "on", Modes: []string{"off", "on"}, SDRWhite: 250, Note: &note},
 		Logical: &ipc.LogicalOutput{
 			X: -1920, Y: 0, Width: 1920, Height: 1080, Scale: 1.25, Transform: ipc.Transform90,
 		},

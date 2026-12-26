@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Nomadcxx/sysc-compositor/internal/ipc"
@@ -124,6 +125,23 @@ func TestReadableEvents(t *testing.T) {
 	} {
 		if got := readableEvent([]byte(line)); got != want {
 			t.Errorf("%s printed %q, want %q", line, got, want)
+		}
+	}
+}
+
+func TestReadableHDR(t *testing.T) {
+	note := "the driver refused HDR"
+	for _, test := range []struct {
+		hdr  ipc.OutputHDR
+		want string
+	}{
+		{ipc.OutputHDR{Note: &note}, "  HDR: not supported (the driver refused HDR)\n"},
+		{ipc.OutputHDR{Supported: true}, "  HDR: supported, disabled\n"},
+		{ipc.OutputHDR{Supported: true, Enabled: true, SDRWhite: 250}, "  HDR: supported, enabled, SDR white 250 cd/m²\n"},
+	} {
+		var out strings.Builder
+		if err := printOutput(&out, ipc.Output{Name: "DP-1", HDR: &test.hdr}); err != nil || !strings.Contains(out.String(), test.want) {
+			t.Errorf("%+v printed %q, %v, want %q", test.hdr, out.String(), err, test.want)
 		}
 	}
 }

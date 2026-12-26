@@ -261,6 +261,16 @@ type OutputSnapshot struct {
 	VRRSupported bool
 	VRREnabled   bool
 	Logical      *LogicalOutputSnapshot
+	HDR          HDRSnapshot
+}
+
+// HDRSnapshot is what an output is set to do and does. Note says why it does
+// not do HDR although it was asked to, or why it never can.
+type HDRSnapshot struct {
+	Supported, Enabled bool
+	Mode               config.HDRMode
+	SDRWhite           float64
+	Note               string
 }
 
 func chooseActiveOutputName(current, focused string, outputs []string) string {
@@ -372,6 +382,7 @@ func (c *Compositor) OutputSnapshot() []OutputSnapshot {
 			Modes:        make([]OutputModeSnapshot, 0),
 			VRRSupported: vrrSupported,
 			VRREnabled:   vrrSupported && output.adaptive_sync_status == C.WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED,
+			HDR:          c.hdrSnapshot(pointer),
 		}
 		if output.serial != nil && C.GoString(output.serial) != "" {
 			serial := C.GoString(output.serial)
@@ -637,6 +648,7 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		delete(c.vrrRequested, data)
 		delete(c.hdrRequested, data)
 		delete(c.hdrBlocked, data)
+		delete(c.hdrNotes, data)
 		c.placeOutputs()
 		c.publishOutputConfiguration()
 		// Losing the last external output brings the laptop panel back.

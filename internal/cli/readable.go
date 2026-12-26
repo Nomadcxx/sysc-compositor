@@ -190,6 +190,19 @@ func printOutput(w io.Writer, output ipc.Output) error {
 		}
 	}
 	fmt.Fprintf(w, "  Variable refresh rate: %s\n", vrr)
+	if hdr := output.HDR; hdr != nil {
+		state := "not supported"
+		if hdr.Supported {
+			state = "supported, disabled"
+			if hdr.Enabled {
+				state = fmt.Sprintf("supported, enabled, SDR white %g cd/m²", hdr.SDRWhite)
+			}
+		}
+		if hdr.Note != nil {
+			state += " (" + *hdr.Note + ")"
+		}
+		fmt.Fprintf(w, "  HDR: %s\n", state)
+	}
 	if size := output.PhysicalSize; size != nil {
 		fmt.Fprintf(w, "  Physical size: %dx%d mm\n", size[0], size[1])
 	} else {

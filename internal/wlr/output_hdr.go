@@ -76,6 +76,8 @@ const (
 	formatXRGB2101010 = uint32(C.DRM_FORMAT_XRGB2101010)
 )
 
+const hdrRefusedWithVRR = "the driver refused HDR together with variable refresh rate"
+
 // hdrRequest is what an output should show, with the brightness of SDR white.
 type hdrRequest struct {
 	on       bool
@@ -89,13 +91,13 @@ type hdrSupport struct{ scene, renderer, pq, bt2020 bool }
 func (s hdrSupport) missing() string {
 	switch {
 	case !s.scene:
-		return "this SceneFX cannot draw HDR"
+		return "the installed SceneFX cannot draw HDR"
 	case !s.renderer:
 		return "the renderer has no floating-point target"
 	case !s.pq:
-		return "the monitor or its driver does not take PQ"
+		return "the monitor or its driver does not offer HDR"
 	case !s.bt2020:
-		return "the monitor or its driver does not take BT.2020 colours"
+		return "the monitor or its driver does not offer HDR colours"
 	}
 	return ""
 }
@@ -108,6 +110,30 @@ func (c *Compositor) hdrSupport(pointer unsafe.Pointer) hdrSupport {
 		pq:       output.supported_transfer_functions&C.WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ != 0,
 		bt2020:   output.supported_primaries&C.WLR_COLOR_NAMED_PRIMARIES_BT2020 != 0,
 	}
+}
+
+func (c *Compositor) hdrSnapshot(pointer unsafe.Pointer) HDRSnapshot {
+	missing := c.hdrSupport(pointer).missing()
+	snapshot := HDRSnapshot{
+		Supported: missing == "",
+		Enabled:   (*C.struct_wlr_output)(pointer).image_description != nil,
+		SDRWhite:  config.DefaultSDRWhite,
+		Note:      c.hdrNotes[pointer],
+	}
+	if missing != "" {
+		snapshot.Note = missing
+	}
+	if section := c.outputConfig(pointer); section != nil && section.HDR.SDRWhite != 0 {
+		snapshot.Mode, snapshot.SDRWhite = section.HDR.Mode, section.HDR.SDRWhite
+	}
+	return snapshot
+}
+
+func (c *Compositor) noteHDR(pointer unsafe.Pointer, note string) {
+	if c.hdrNotes == nil {
+		c.hdrNotes = map[unsafe.Pointer]string{}
+	}
+	c.hdrNotes[pointer] = note
 }
 
 func (c *Compositor) outputWantsHDR(pointer unsafe.Pointer) hdrRequest {
@@ -134,6 +160,7 @@ func (c *Compositor) syncOutputHDR(pointer unsafe.Pointer, scene *C.struct_wlr_s
 		c.hdrRequested = map[unsafe.Pointer]hdrRequest{}
 	}
 	c.hdrRequested[pointer] = want
+	defer c.refreshState()
 	if want.on {
 		if reason := c.hdrSupport(pointer).missing(); reason != "" {
 			fmt.Fprintf(os.Stderr, "sysc-compositor: output %s stays SDR: %s\n", outputName(pointer), reason)
@@ -163,8 +190,12 @@ func (c *Compositor) syncOutputHDR(pointer unsafe.Pointer, scene *C.struct_wlr_s
 		}
 	}
 	// VRR is left as it is: where a driver takes only one of the two, VRR wins.
-	fmt.Fprintf(os.Stderr, "sysc-compositor: output %s refused HDR (VRR %t); it stays SDR\n", outputName(pointer),
-		output.adaptive_sync_status == C.WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED)
+	note := "the driver refused HDR"
+	if output.adaptive_sync_status == C.WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED {
+		note = hdrRefusedWithVRR
+	}
+	c.noteHDR(pointer, note)
+	fmt.Fprintf(os.Stderr, "sysc-compositor: output %s stays SDR: %s\n", outputName(pointer), note)
 	return false
 }
 
@@ -178,6 +209,7 @@ func (c *Compositor) giveUpHDRForVRR(pointer unsafe.Pointer) bool {
 		c.hdrBlocked = map[unsafe.Pointer]bool{}
 	}
 	c.hdrBlocked[pointer] = true
+	c.noteHDR(pointer, hdrRefusedWithVRR)
 	delete(c.vrrRequested, pointer)
 	fmt.Fprintf(os.Stderr, "sysc-compositor: output %s refused VRR with HDR; HDR goes off\n", outputName(pointer))
 	C.wlr_output_schedule_frame((*C.struct_wlr_output)(pointer))

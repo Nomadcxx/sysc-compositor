@@ -1,10 +1,12 @@
 package wlr
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/Nomadcxx/sysc-compositor/internal/config"
+	"github.com/Nomadcxx/sysc-compositor/internal/ipc"
 )
 
 // TestHDRMissing: the log names the first thing that keeps an output SDR.
@@ -111,5 +113,58 @@ func runFrames(t *testing.T, c *Compositor) {
 	time.AfterFunc(300*time.Millisecond, c.Terminate)
 	if err := c.Run(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestHDRActionIsAnsweredAfterTheSwitch: a client that asks right after the
+// action sees what the output does, and why it does not do HDR.
+func TestHDRActionIsAnsweredAfterTheSwitch(t *testing.T) {
+	c := newNested(t)
+	backend, output, err := addHDRTestOutput(c, 640, 480)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer backend.destroy()
+	if reason := c.hdrSupport(output).missing(); reason != "" {
+		t.Skip(reason)
+	}
+	runFrames(t, c)
+	name := outputName(output)
+	act := func(action string) {
+		t.Helper()
+		if _, err := c.ConfigureOutput(ipc.OutputRequest{Name: name, Action: json.RawMessage(action)}); err != nil {
+			t.Errorf("%s: %v", action, err)
+		}
+	}
+	vrr := `{"Vrr":{"vrr":{"vrr":true,"on_demand":false}}}`
+	for _, step := range []struct {
+		name string
+		do   func()
+		want HDRSnapshot
+	}{
+		{"start", func() {}, HDRSnapshot{Supported: true, SDRWhite: 203}},
+		{"on", func() { act(`{"Hdr":{"mode":"on","sdr_white":250}}`) },
+			HDRSnapshot{Supported: true, Enabled: true, Mode: config.HDROn, SDRWhite: 250}},
+		{"another setting", func() { act(`{"Scale":{"scale":{"Specific":1.25}}}`) },
+			HDRSnapshot{Supported: true, Enabled: true, Mode: config.HDROn, SDRWhite: 250}},
+		{"off", func() { act(`{"Hdr":{"mode":"off"}}`) }, HDRSnapshot{Supported: true, SDRWhite: 250}},
+		{"refused", func() { refuseHDRForTest(true, false, 0); act(`{"Hdr":{"mode":"on"}}`) },
+			HDRSnapshot{Supported: true, Mode: config.HDROn, SDRWhite: 250, Note: "the driver refused HDR"}},
+		{"accepted again", func() { refuseHDRForTest(false, false, 0); act(`{"Hdr":{"mode":"on"}}`) },
+			HDRSnapshot{Supported: true, Enabled: true, Mode: config.HDROn, SDRWhite: 250}},
+		{"VRR added", func() { refuseHDRForTest(false, true, 0); act(vrr) },
+			HDRSnapshot{Supported: true, Mode: config.HDROn, SDRWhite: 250, Note: "the driver refused HDR together with variable refresh rate"}},
+	} {
+		step.do()
+		check := func(when string) {
+			for _, snapshot := range c.OutputSnapshot() {
+				if snapshot.Name == name && snapshot.HDR != step.want {
+					t.Errorf("%s, %s: %+v, want %+v", step.name, when, snapshot.HDR, step.want)
+				}
+			}
+		}
+		check("at once")
+		runFrames(t, c)
+		check("later")
 	}
 }

@@ -486,6 +486,7 @@ func parseOutputAction(name string, args []string) (json.RawMessage, error) {
 	variant := map[string]string{
 		"off": "Off", "on": "On", "mode": "Mode", "custom-mode": "CustomMode", "modeline": "Modeline",
 		"scale": "Scale", "transform": "Transform", "position": "Position", "vrr": "Vrr",
+		"hdr": "Hdr",
 	}[name]
 	unit := func() (json.RawMessage, error) {
 		if err := onlyArgs(args); err != nil {
@@ -605,6 +606,23 @@ func parseOutputAction(name string, args []string) (json.RawMessage, error) {
 			onDemand = true
 		}
 		return object(map[string]any{"vrr": map[string]bool{"vrr": enabled, "on_demand": onDemand}})
+	case "hdr":
+		if len(args) != 1 && (len(args) != 3 || args[1] != "--sdr-white") {
+			return nil, errors.New("hdr needs off, on or auto and optional --sdr-white NITS")
+		}
+		body := map[string]any{"mode": args[0]}
+		sdrWhite := float64(config.DefaultSDRWhite)
+		if len(args) == 3 {
+			var err error
+			if sdrWhite, err = parseFiniteFloat(args[2], "sdr-white"); err != nil {
+				return nil, err
+			}
+			body["sdr_white"] = sdrWhite
+		}
+		if _, err := config.NewHDR(args[0], sdrWhite); err != nil {
+			return nil, fmt.Errorf("hdr: %w", err)
+		}
+		return object(body)
 	default:
 		return nil, fmt.Errorf("unknown output action %q", name)
 	}

@@ -7,9 +7,10 @@ var Requests = []string{
 	"OverviewState", "Casts",
 }
 
-// OutputActions is every niri-ipc 26.4.0 OutputAction variant.
+// OutputActions is every niri-ipc 26.4.0 OutputAction variant, and our own Hdr.
 var OutputActions = []string{
 	"Off", "On", "Mode", "CustomMode", "Modeline", "Scale", "Transform", "Position", "Vrr",
+	"Hdr",
 }
 
 // Actions is every niri-ipc 26.4.0 Action variant, in niri-ipc's order.

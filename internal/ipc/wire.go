@@ -45,6 +45,19 @@ type Output struct {
 	VrrSupported bool           `json:"vrr_supported"`
 	VrrEnabled   bool           `json:"vrr_enabled"`
 	Logical      *LogicalOutput `json:"logical"`
+	// HDR is not in niri-ipc, whose clients ignore it.
+	HDR *OutputHDR `json:"hdr,omitempty"`
+}
+
+// OutputHDR is what an output can do, is set to do and does. Note says why it
+// does not do HDR, where that is not the setting's choice.
+type OutputHDR struct {
+	Supported bool     `json:"supported"`
+	Enabled   bool     `json:"enabled"`
+	Mode      string   `json:"mode"`
+	Modes     []string `json:"modes"`
+	SDRWhite  float64  `json:"sdr_white"`
+	Note      *string  `json:"note"`
 }
 
 type Mode struct {
@@ -401,6 +414,12 @@ func validOutputAction(name string, body json.RawMessage) bool {
 		}
 		return body != nil && strict(body, &outer) == nil && outer.Vrr != nil &&
 			strict(outer.Vrr, &fields) == nil && fields.Vrr != nil && fields.OnDemand != nil
+	case "Hdr":
+		var fields struct {
+			Mode     *string  `json:"mode"`
+			SDRWhite *float64 `json:"sdr_white"`
+		}
+		return body != nil && strict(body, &fields) == nil && fields.Mode != nil
 	default:
 		return false
 	}

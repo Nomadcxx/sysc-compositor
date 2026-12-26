@@ -12,3 +12,4 @@ TestExplicitSyncVulkanClientPresentsAndReleases needs a render node with DRM syn
 TestPartlyVisibleColumnStaysOffTheNextOutput
 # Needs HDR compositing from our SceneFX fork (sysc-2491).
 TestOutputHDR
+TestHDRActionIsAnsweredAfterTheSwitch

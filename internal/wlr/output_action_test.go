@@ -35,3 +35,28 @@ func TestOutputActionEditsConfig(t *testing.T) {
 		}
 	}
 }
+
+// TestHDRActionEditsConfig: a mode alone keeps the brightness of SDR white.
+func TestHDRActionEditsConfig(t *testing.T) {
+	section := config.OutputConfig{Name: "DP-1"}
+	for _, step := range []struct {
+		raw  string
+		want config.HDRConfig
+	}{
+		{`{"Hdr":{"mode":"on"}}`, config.HDRConfig{Mode: config.HDROn, SDRWhite: 203}},
+		{`{"Hdr":{"mode":"on","sdr_white":250}}`, config.HDRConfig{Mode: config.HDROn, SDRWhite: 250}},
+		{`{"Hdr":{"mode":"off","sdr_white":null}}`, config.HDRConfig{Mode: config.HDROff, SDRWhite: 250}},
+		{`{"Hdr":{"mode":"auto","sdr_white":80}}`, config.HDRConfig{Mode: config.HDRAuto, SDRWhite: 80}},
+	} {
+		var err error
+		if section, err = editOutputConfig(section, json.RawMessage(step.raw)); err != nil || section.HDR != step.want {
+			t.Errorf("%s = %+v, %v, want %+v", step.raw, section.HDR, err, step.want)
+		}
+	}
+	for _, raw := range []string{`"Hdr"`, `{"Hdr":{}}`, `{"Hdr":{"mode":"yes"}}`, `{"Hdr":{"mode":"on","sdr_white":79}}`,
+		`{"Hdr":{"mode":"on","sdr_white":1001}}`, `{"Hdr":{"mode":"on","sdr_white":"203"}}`, `{"Hdr":{"mode":"on","peak":400}}`} {
+		if edited, err := editOutputConfig(section, json.RawMessage(raw)); err == nil {
+			t.Errorf("accepted %s: %+v", raw, edited.HDR)
+		}
+	}
+}
