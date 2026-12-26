@@ -115,6 +115,7 @@ func (w *Workspace) SettleView(target float64, forward bool) bool {
 		}
 	}
 	changed := w.viewOffset != snap.offset || w.focused != focused
-	w.viewOffset, w.focused = snap.offset, focused
+	w.viewOffset = snap.offset
+	w.activateColumn(focused)
 	return changed
 }

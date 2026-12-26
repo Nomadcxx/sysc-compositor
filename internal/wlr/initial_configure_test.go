@@ -98,6 +98,37 @@ func TestEmptyDefaultColumnWidthOpensAtTheWindowsOwn(t *testing.T) {
 	})
 }
 
+// TestRuleColumnWidthLeavesRoomForTheGaps: a rule's proportional width is a
+// share of the space between the gaps, as the layout's is, so two halves fit
+// side by side. The client is asked for it in its first configure.
+func TestRuleColumnWidthLeavesRoomForTheGaps(t *testing.T) {
+	c := newNestedWith(t, Options{Layout: &LayoutOptions{
+		Gaps: 16, ColumnWidthProportion: 0.3, Border: config.FocusRing{Off: true},
+	}, WindowRules: []config.WindowRule{{
+		DefaultColumnWidth: &config.PresetSize{Value: 0.5},
+	}}})
+	runTools(t, c, func(func(string, ...string) *exec.Cmd) {
+		client := startIdentified(t, c, "half")
+		if client == nil {
+			return
+		}
+		defer client.Close()
+		configured, _ := client.FirstConfigure()
+		onCompositor(t, c, func() {
+			view := c.viewByAppID("half")
+			if view == nil {
+				t.Error("the client has no view")
+				return
+			}
+			window, _ := findWindowSnapshot(c.WorkspaceSnapshot().Windows, view.id)
+			want := layout.ColumnWidthPixels(c.workspaceBounds(window.Output).Width, 16, 0.5)
+			if window.Tile.Width != want || configured != want {
+				t.Errorf("tile %d wide, configured %d, want %d", window.Tile.Width, configured, want)
+			}
+		})
+	})
+}
+
 // TestFloatingOpenSizeLeavesTheClientFree: a floating window chooses its size
 // unless a rule sets it or its limits allow only one.
 func TestFloatingOpenSizeLeavesTheClientFree(t *testing.T) {

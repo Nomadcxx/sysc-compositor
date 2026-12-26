@@ -18,6 +18,9 @@ import (
 // send_initial_configure, so that the client draws at the right size at once.
 func (c *Compositor) configureNewWindow(view *toplevelView) {
 	toplevel := view.toplevel
+	// wlroots claims minimize and a window menu too unless told otherwise.
+	C.wlr_xdg_toplevel_set_wm_capabilities(toplevel,
+		C.WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE|C.WLR_XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN)
 	// The rules are matched against the state of an unmapped window.
 	rules := config.ResolveWindowRules(c.windowRules,
 		cString(toplevel.app_id), cString(toplevel.title), config.UnmappedWindowState(c.atStartup))
@@ -87,6 +90,10 @@ func (c *Compositor) configureNewWindow(view *toplevelView) {
 		minWidth, maxWidth, minHeight, maxHeight := c.windowSizeHints(view)
 		strip.SetWindowSizeHints(id, minWidth, maxWidth, minHeight, maxHeight)
 		width, height := openingSize(rules, area)
+		if share, ok := columnShare(rules.DefaultColumnWidth); ok {
+			strip.SetWindowWidth(id, share)
+			width = 0
+		}
 		strip.ResizeWindow(id, 0, 0, width, height, layout.ResizeOptions{ResizeWidth: width > 0, ResizeHeight: height > 0})
 		if rules.OpenMaximized != nil && *rules.OpenMaximized {
 			strip.MaximizeColumn(id)
@@ -141,6 +148,15 @@ func (c *Compositor) openingColumnWidth(rules config.WindowRuleResult, workspace
 		return &config.PresetSize{WindowChooses: true}
 	}
 	return rules.DefaultColumnWidth
+}
+
+// columnShare is a rule's proportional width as a change of a tiled column's:
+// a share of the space between the gaps.
+func columnShare(size *config.PresetSize) (layout.SizeChange, bool) {
+	if size == nil || size.Fixed || size.WindowChooses {
+		return layout.SizeChange{}, false
+	}
+	return layout.SizeChange{Proportion: size.Value * 100}, true
 }
 
 // openingSize is the size the rules give a new window, 0 where they give none
