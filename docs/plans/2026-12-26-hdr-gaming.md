@@ -1,6 +1,6 @@
 # HDR and gaming — plan
 
-Date: 2026-12-26. Status: planned. Beads: `sysc-2491` (HDR), `sysc-2056` (game frame pacing).
+Date: 2026-12-26. Status: approved by the owner, in progress. Beads: `sysc-2491` (HDR), `sysc-2056` (game frame pacing).
 
 **Goal:** an HDR game on an HDR monitor is shown in HDR with VRR on and, where the driver allows it,
 without a composition step. SDR output does not change.
@@ -29,7 +29,8 @@ cgo. Tasks run in order, one pull request each.
 
 | Question | Decision |
 |---|---|
-| Setting | `hdr "off"\|"on"\|"auto"` in an `output` section, with an optional `sdr-white=203` (80–1000 cd/m²). No node means `off`. This is a sysc-only node; Niri rejects it. |
+| Setting | `hdr "off"\|"on"\|"auto"` in an `output` section, with an optional `sdr-white=203` (80–1000 cd/m²). This is a sysc-only node; Niri rejects it. |
+| Default | Owner, 2026-12-26: HDR may be on when it is safe. No node means `off` until Task 10 passes, then `auto`, which does nothing on a monitor without HDR. |
 | `auto` | HDR while a fullscreen window on the output's active workspace shows PQ content. It stays on when that window is scrolled out of view, and goes off 2 s after the last one leaves, because each switch blanks the monitor. |
 | VRR against HDR | Owner, 2026-12-26: if the driver refuses the pair, VRR wins, the output stays SDR and the reason is logged. |
 | Blending space | Extended gamma 2.2 with sRGB primaries, 1.0 = SDR white, in FP16. See below. |
@@ -254,6 +255,7 @@ scene draw SDR. `zwlr_screencopy` and image copy read the committed buffer, whic
   frame rate, and Task 1's log says `direct scanout on`. A PQ game buffer matches the output's
   description, so nothing in the scene forbids it.
 - [ ] The owner judges `sdr-white`. The monitor peaks near 302, so 203 leaves little room above it.
+- [ ] With all of the above passed, make `auto` the default (`TestOutputHDR`: no node gives `HDRAuto`).
 - [ ] README: the setting and what it needs. Parity matrix: one sysc-only row.
 
 ## Left out
