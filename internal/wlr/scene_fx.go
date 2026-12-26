@@ -353,6 +353,33 @@ static bool sysc_test_snapshot_acquire_point(void) {
 	return ok && timeline.WLR_PRIVATE.n_refs == 1;
 }
 
+// Our SceneFX fork can keep a node inside a box in layout coordinates; the stock
+// one cannot.
+typedef void (*sysc_set_clip_box_func)(struct wlr_scene_node *, const struct wlr_box *);
+
+static sysc_set_clip_box_func sysc_clip_box_func(void) {
+	static sysc_set_clip_box_func set;
+	static bool looked;
+	if (!looked) {
+		looked = true;
+		set = (sysc_set_clip_box_func)dlsym(RTLD_DEFAULT, "wlr_scene_node_set_clip_box");
+	}
+	return set;
+}
+
+static bool sysc_can_clip_nodes(void) {
+	return sysc_clip_box_func() != NULL;
+}
+
+static void sysc_scene_node_set_clip_box(struct wlr_scene_node *node,
+		int x, int y, int width, int height) {
+	sysc_set_clip_box_func set = sysc_clip_box_func();
+	if (set != NULL) {
+		struct wlr_box box = { .x = x, .y = y, .width = width, .height = height };
+		set(node, &box);
+	}
+}
+
 static int sysc_test_snapshot_release_point(void) {
 	// Create the same merger as a client commit without requiring a DRM device.
 	// These constructors are internal to wlroots and used here only for the test.
@@ -714,6 +741,8 @@ import "C"
 import (
 	"slices"
 	"unsafe"
+
+	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 )
 
 func createSceneFXRenderer(backend unsafe.Pointer) unsafe.Pointer {
@@ -1125,4 +1154,18 @@ func sceneFXSurfaceBounds(tree, surface unsafe.Pointer) (rect, bool) {
 		x: int(probe.surface_x), y: int(probe.surface_y),
 		w: int(probe.surface_width), h: int(probe.surface_height),
 	}, bool(probe.surface_found)
+}
+
+// sceneFXCanClipNodes reports whether sceneFXSetClipBox does anything.
+func sceneFXCanClipNodes() bool {
+	return bool(C.sysc_can_clip_nodes())
+}
+
+// sceneFXSetClipBox keeps a node inside box, in layout coordinates; an empty box
+// ends that.
+func sceneFXSetClipBox(node unsafe.Pointer, box layout.Bounds) {
+	if node != nil {
+		C.sysc_scene_node_set_clip_box((*C.struct_wlr_scene_node)(node),
+			C.int(box.X), C.int(box.Y), C.int(box.Width), C.int(box.Height))
+	}
 }

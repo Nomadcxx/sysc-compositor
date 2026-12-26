@@ -7,6 +7,7 @@ import (
 
 	"github.com/Nomadcxx/sysc-compositor/internal/animation"
 	"github.com/Nomadcxx/sysc-compositor/internal/config"
+	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 )
 
 const animationFrame = 16 * time.Millisecond
@@ -264,15 +265,45 @@ func (c *Compositor) setViewScenePosition(view *toplevelView, x, y int) {
 	c.syncAnimationShaderPosition(view)
 }
 
-// viewOffOutput reports a tiled window that lies wholly outside its output. The
-// scene is one plane for all outputs, so it would be drawn on the one there.
-// ponytail: a window that is partly in view still is (sysc-2493); that needs a
-// clip for each output in the scene.
+// stripBounds is the output that a tiled window has to stay on. The scene is one
+// plane for all outputs, so what sticks out would be drawn on the one there. A
+// floating window, or one being moved, may lie across outputs.
+func (c *Compositor) stripBounds(view *toplevelView) (layout.Bounds, bool) {
+	moving := view == c.grabView && c.pointerGrab != nil && c.pointerGrab.mode == grabMove
+	if view.floating || moving {
+		return layout.Bounds{}, false
+	}
+	return c.outputLayoutBounds(view.outputName)
+}
+
+// clipViewToOutput cuts everything drawn for a tiled window at the edge of its
+// output. Only our SceneFX fork can; with the stock one the part of a column past
+// the edge shows on the next output, and only viewOffOutput hides it.
+func (c *Compositor) clipViewToOutput(view *toplevelView) {
+	if !sceneFXCanClipNodes() {
+		return
+	}
+	area, _ := c.stripBounds(view)
+	for _, node := range []unsafe.Pointer{view.sceneNode(), view.resizeSnapshot,
+		view.shadowNode, view.borderNode, view.focusRingNode} {
+		sceneFXSetClipBox(node, area)
+	}
+	if c.animationShaders != nil {
+		for _, property := range []string{"open-opacity", "resize-shader"} {
+			if effect := c.animationShaders.effects[animationKey{owner: view.id, property: property}]; effect != nil {
+				sceneFXSetClipBox(unsafe.Pointer(&effect.node.node), area)
+			}
+		}
+	}
+}
+
+// viewOffOutput reports a tiled window that lies wholly outside its output, which
+// is not drawn at all.
 func (c *Compositor) viewOffOutput(view *toplevelView) bool {
-	if view.floating || view == c.grabView || !view.mapped {
+	if !view.mapped {
 		return false
 	}
-	area, ok := c.outputLayoutBounds(view.outputName)
+	area, ok := c.stripBounds(view)
 	if !ok {
 		return false
 	}
@@ -364,7 +395,8 @@ func closeSnapshotKey(id uint64) animationKey {
 	return animationKey{owner: id, property: "close-opacity"}
 }
 
-func (c *Compositor) startCloseSnapshot(id uint64, node unsafe.Pointer) {
+func (c *Compositor) startCloseSnapshot(id uint64, node unsafe.Pointer, bounds layout.Bounds) {
+	sceneFXSetClipBox(node, bounds)
 	if node == nil {
 		return
 	}
@@ -375,7 +407,7 @@ func (c *Compositor) startCloseSnapshot(id uint64, node unsafe.Pointer) {
 	}
 	sceneFXSetNodeEnabled(node, true)
 	key := closeSnapshotKey(id)
-	c.beginCloseShader(key, node)
+	c.beginCloseShader(key, node, bounds)
 	opacity := 1.0
 	c.animateValue(key, c.animationConfig.WindowClose, 1, 0, 0, func(value float64) {
 		progress := 1 - value
@@ -450,6 +482,7 @@ func (c *Compositor) animateViewSize(view *toplevelView, width, height int, kind
 			c.syncViewStacking(view)
 		}
 		c.rememberCaptureTree(view.resizeSnapshot, view.captureIdentity)
+		c.clipViewToOutput(view)
 		x, y := view.treePosition()
 		sceneFXTreeSetPosition(view.resizeSnapshot, x, y)
 		view.resizeBaseWidth, view.resizeBaseHeight = max(1, geometry.w), max(1, geometry.h)

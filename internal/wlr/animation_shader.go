@@ -548,6 +548,7 @@ import (
 	"unsafe"
 
 	"github.com/Nomadcxx/sysc-compositor/internal/config"
+	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 )
 
 // These uniforms and entry points are Niri 26.04's custom-animation shader ABI.
@@ -906,6 +907,9 @@ func (c *Compositor) makeAnimationEffect(key animationKey, kind string, view *to
 		c.syncViewStacking(view)
 	}
 	c.rememberCaptureTree(unsafe.Pointer(&effect.node.node), identity)
+	if view != nil {
+		c.clipViewToOutput(view)
+	}
 	return effect
 }
 func shaderMatrix(sx, sy, tx, ty float64) [9]C.float {
@@ -1021,7 +1025,7 @@ func (c *Compositor) updateWindowOpenShader(view *toplevelView, key animationKey
 	}
 	return true
 }
-func (c *Compositor) beginCloseShader(key animationKey, node unsafe.Pointer) bool {
+func (c *Compositor) beginCloseShader(key animationKey, node unsafe.Pointer, bounds layout.Bounds) bool {
 	if c.animationShaders == nil || c.animationShaders.programs["close"] == nil {
 		return false
 	}
@@ -1043,6 +1047,7 @@ func (c *Compositor) beginCloseShader(key animationKey, node unsafe.Pointer) boo
 		return false
 	}
 	C.wlr_scene_node_reparent(&effect.node.node, root.parent)
+	sceneFXSetClipBox(unsafe.Pointer(&effect.node.node), bounds)
 	if err = c.renderAnimationEffect(effect, 0); err != nil {
 		c.finishAnimationShaderEffect(key)
 		return false
