@@ -553,7 +553,7 @@ func TestWindowTransitionOpacityClampsUnderdampedOvershoot(t *testing.T) {
 				}
 				owner := c.nextAnimationOwner()
 				c.closingNodes[owner] = snapshot
-				c.startCloseSnapshot(owner, snapshot)
+				c.startCloseSnapshot(owner, snapshot, layout.Bounds{})
 				closeKey := closeSnapshotKey(owner)
 				time.AfterFunc(300*time.Millisecond, func() {
 					_ = c.Post(func() {
@@ -599,7 +599,7 @@ func TestCloseFadeSurvivesWindowTeardown(t *testing.T) {
 		}
 		owner := c.nextAnimationOwner()
 		c.closingNodes[owner] = snapshot
-		c.startCloseSnapshot(owner, snapshot)
+		c.startCloseSnapshot(owner, snapshot, layout.Bounds{})
 		// The window's unmap and destroy both do this.
 		c.cancelViewAnimations(view)
 		if !c.hasAnimation(closeSnapshotKey(owner)) {

@@ -310,6 +310,7 @@ func (c *Compositor) syncViewDecorations(view *toplevelView) {
 			c.syncViewStacking(view)
 		}
 	}
+	c.clipViewToOutput(view)
 }
 
 func (c *Compositor) syncFocusRings() {

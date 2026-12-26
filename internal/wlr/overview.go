@@ -183,7 +183,12 @@ static int sysc_overview_project_buffers(struct wlr_scene_tree *tree,
 		.clip_width = clip_width, .clip_height = clip_height,
 	};
 	context.reuse = sysc_overview_next_copy(tree, NULL);
+	// A column scrolled off its output is disabled, and still part of the strip.
+	// The walk skips a disabled root; it only reads, so the flag alone will do.
+	bool enabled = source->node.enabled;
+	source->node.enabled = true;
 	wlr_scene_node_for_each_buffer(&source->node, sysc_overview_project_buffer, &context);
+	source->node.enabled = enabled;
 	while (context.reuse != NULL) {
 		struct wlr_scene_node *stale = context.reuse;
 		context.reuse = sysc_overview_next_copy(tree, stale);

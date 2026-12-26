@@ -1356,7 +1356,8 @@ func (c *Compositor) surfaceAt(x, y float64) (*C.struct_wlr_surface, C.double, C
 		return surface, sx, sy
 	}
 	if view := c.viewForSurface(surface); view != nil {
-		if _, switching := c.model.WorkspaceRenderOffset(view.outputName); switching && c.outputNameAt(x, y) != view.outputName {
+		_, tiled := c.stripBounds(view)
+		if _, switching := c.model.WorkspaceRenderOffset(view.outputName); (switching || tiled) && c.outputNameAt(x, y) != view.outputName {
 			return nil, 0, 0
 		}
 	}
@@ -1862,6 +1863,7 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 				view.closeSnapshot = snapshot
 			}
 		}
+		closeBounds, _ := c.stripBounds(view)
 		view.mapped = false
 		view.captureIdentity = nil
 		c.closeForeignToplevel(view)
@@ -1891,7 +1893,7 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 			view.closeSnapshot = nil
 			owner := c.nextAnimationOwner()
 			c.closingNodes[owner] = snapshot
-			c.startCloseSnapshot(owner, snapshot)
+			c.startCloseSnapshot(owner, snapshot, closeBounds)
 		}
 		c.syncOverviewScene()
 		c.notifyWindowStateChanged()

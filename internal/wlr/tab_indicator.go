@@ -216,6 +216,8 @@ func (c *Compositor) syncTabIndicators() {
 			c.drawDecoration(&c.tabIndicatorNodes[used], unsafe.Pointer(c.tabIndicatorTree), decorationDrawing{
 				x: rect.Min.X, y: rect.Min.Y, width: rect.Dx(), height: rect.Dy(), outer: radii,
 				color: color, gradient: gradient, area: area, output: activeView.outputName})
+			bounds, _ := c.stripBounds(activeView)
+			sceneFXSetClipBox(c.tabIndicatorNodes[used], bounds)
 			sceneFXSetNodeEnabled(c.tabIndicatorNodes[used], true)
 			used++
 			c.tabIndicatorHits = append(c.tabIndicatorHits, tabIndicatorHit{rect: rect, id: view.id})
