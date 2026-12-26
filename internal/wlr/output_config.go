@@ -12,6 +12,7 @@ package wlr
 #include <drm_mode.h>
 #include <xf86drmMode.h>
 
+#include <drm_fourcc.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/backend/drm.h>
 #include <wlr/backend/headless.h>
@@ -86,6 +87,12 @@ static bool sysc_output_try_config(struct wlr_output *output,
 	// output reports VRR on and refuses the whole state that turns it off.
 	if (config->adaptive_sync >= 0 && output->adaptive_sync_supported) {
 		wlr_output_state_set_adaptive_sync_enabled(&state, config->adaptive_sync);
+	}
+	// The config comes before HDR: what the output refuses with HDR on, such as
+	// VRR or a faster mode, it gets with HDR off. syncOutputHDR tries HDR again.
+	if (output->image_description != NULL && !wlr_output_test_state(output, &state)) {
+		wlr_output_state_set_image_description(&state, NULL);
+		wlr_output_state_set_render_format(&state, DRM_FORMAT_XRGB8888);
 	}
 	bool ok = sysc_output_apply_or_stage(output, &state, test_only, prepared);
 	wlr_output_state_finish(&state);

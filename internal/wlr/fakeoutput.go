@@ -398,3 +398,7 @@ func scheduleFramesForTest(c *Compositor) {
 		C.wlr_output_schedule_frame((*C.struct_wlr_output)(output))
 	}
 }
+
+func outputScaleNow(output unsafe.Pointer) float64 {
+	return float64((*C.struct_wlr_output)(output).scale)
+}

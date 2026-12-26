@@ -40,10 +40,11 @@ func TestOutputHDR(t *testing.T) {
 		t.Skip(reason)
 	}
 
+	scale := 1.0
 	configure := func(mode config.HDRMode, vrr *config.VRR) func() {
 		return func() {
 			if err := c.Reconfigure(Options{Animations: config.Animations{Off: true}, Outputs: []config.OutputConfig{{
-				Name: outputName(output), VRR: vrr, HDR: config.HDRConfig{Mode: mode, SDRWhite: 203}}}}); err != nil {
+				Name: outputName(output), Scale: &scale, VRR: vrr, HDR: config.HDRConfig{Mode: mode, SDRWhite: 203}}}}); err != nil {
 				t.Error(err)
 			}
 		}
@@ -77,12 +78,22 @@ func TestOutputHDR(t *testing.T) {
 		{"VRR wanted during HDR", func() {
 			c.outputConfig(output).VRR = always
 		}, outputSignalForTest{VRR: true, Format: formatXRGB8888}},
+		{"HDR without VRR again", configure(config.HDROn, nil), outputSignalForTest{HDR: true, Format: formatXBGR2101010}},
+		// As a mode that has no bandwidth left for ten bits.
+		{"reload refused with HDR", func() {
+			refuseHDRForTest(true, false, 0)
+			scale = 1.25
+			configure(config.HDROn, always)()
+		}, outputSignalForTest{VRR: true, Format: formatXRGB8888}},
 	}
 	for _, step := range steps {
 		step.do()
 		runFrames(t, c)
 		if got := outputSignalNow(output); got != step.want {
 			t.Errorf("%s: %+v, want %+v", step.name, got, step.want)
+		}
+		if got := outputScaleNow(output); got != scale {
+			t.Errorf("%s: scale %g, want %g", step.name, got, scale)
 		}
 	}
 }
