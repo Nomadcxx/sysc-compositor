@@ -392,6 +392,7 @@ type Compositor struct {
 	outputLoggerToken   uintptr
 	outputProtocolEdits map[*C.struct_wlr_output_configuration_v1]*outputProtocolEdit
 	vrrRequested        map[unsafe.Pointer]bool
+	scanoutLogs         map[string]*scanoutLog // by connector
 
 	// The session lock (lock.go). lock is the live locker, or nil; the
 	// session can stay sealed (sessionLocked) with no locker after a crash.

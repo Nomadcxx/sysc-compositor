@@ -579,6 +579,7 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 			// The repaint can succeed without committing an idle output.
 			perf.OutputFrame(output.commit_seq != before, time.Since(started))
 		}
+		c.logScanout(data, unsafe.Pointer(so))
 		c.syncOutputVRR(data)
 		c.lockFrameDone(data)
 		c.updateIdleInhibit()
