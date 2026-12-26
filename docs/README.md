@@ -25,6 +25,7 @@ executed until the owner schedules the milestone they belong to.
 
 | Document | Kind | What it is |
 |---|---|---|
+| [plans/2026-12-26-hdr-gaming.md](plans/2026-12-26-hdr-gaming.md) | plan | `sysc-2491`, `sysc-2056`: HDR10 output through our SceneFX fork with VRR kept, an `hdr` output setting, automatic switching for fullscreen HDR games, direct-scanout reporting, and the acceptance checks. |
 | [plans/2026-11-28-remaining-work-handover.md](plans/2026-11-28-remaining-work-handover.md) | handover | Remaining work after the archPC parity sessions: state of main, archPC and the laptop, the uncommitted floating-decoration fix, the sysc and Niri benchmarks, and the work left in order (overview animation, resize delay, CI renderer crash, owner decisions, release). |
 | [plans/2026-11-25-archpc-session-handover.md](plans/2026-11-25-archpc-session-handover.md) | handover | archPC continuation: the armed main kit with SceneFX #208, native benchmarks and profile, and the next steps in order (input-delay metric, native Niri run, profile fixes, then a version bump and AUR packages). |
 | [plans/2026-11-25-archpc-nvidia-parity-handover.md](plans/2026-11-25-archpc-nvidia-parity-handover.md) | handover | NVIDIA parity goal, state after the SceneFX and corner fixes, the nested parity suite, the remaining work queue, and the SceneFX Vulkan (#192, #204) investigation. |
