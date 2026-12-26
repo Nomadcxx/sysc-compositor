@@ -388,11 +388,20 @@ type tileState struct {
 	presetWidthIdx int
 }
 
+// columnWidth is a width that was given to a column: pixels, or a share of the
+// working width, which follows a change of the area. The zero value is the
+// workspace's default width.
+type columnWidth struct {
+	pixels       int
+	share        float64
+	proportional bool
+}
+
 type columnState struct {
 	tiles   []tileState
 	active  int
 	display ColumnDisplay
-	width   int
+	width   columnWidth
 	// fullWidth makes the column take the whole working width.
 	fullWidth bool
 	// maximized uses the parent usable area, ignoring struts and gaps.
@@ -406,7 +415,7 @@ type floatingState struct {
 	tile              tileState
 	bounds            Bounds
 	column, tileIndex int
-	columnWidth       int
+	columnWidth       columnWidth
 	restoreTileGroup  bool
 }
 
@@ -782,7 +791,7 @@ func (w *Workspace) MoveWindowToPosition(target *Workspace, id uint64, position 
 		return false
 	}
 	tile := w.columns[sourceColumn].tiles[sourceTile]
-	columnWidth := w.columns[sourceColumn].width
+	width := w.columns[sourceColumn].width
 	if target == w {
 		w.RemoveWindow(id)
 		if sourceColumn < position.Column {
@@ -807,7 +816,7 @@ func (w *Workspace) MoveWindowToPosition(target *Workspace, id uint64, position 
 		return true
 	}
 	index := min(max(position.Column, 0), len(target.columns))
-	column := columnState{tiles: []tileState{tile}, display: target.defaultDisplay, width: columnWidth}
+	column := columnState{tiles: []tileState{tile}, display: target.defaultDisplay, width: width}
 	target.insertColumn(index, column, true)
 	target.focusedFloat = 0
 	target.revealFocused()
@@ -1137,6 +1146,7 @@ func (w *Workspace) ExpelWindowFromColumn() bool {
 		return false
 	}
 	source := &w.columns[w.focused]
+	width := source.width
 	if len(source.tiles) < 2 {
 		return false
 	}
@@ -1149,7 +1159,7 @@ func (w *Workspace) ExpelWindowFromColumn() bool {
 	idx := w.focused + 1
 	w.columns = append(w.columns, columnState{})
 	copy(w.columns[idx+1:], w.columns[idx:])
-	w.columns[idx] = columnState{tiles: []tileState{tile}, display: w.defaultDisplay}
+	w.columns[idx] = columnState{tiles: []tileState{tile}, display: w.defaultDisplay, width: width}
 	w.revealFocused()
 	return true
 }
@@ -1506,10 +1516,7 @@ func (w *Workspace) ResizeWindow(id uint64, x, y, width, height int, options Res
 		y += height - clampSizeHint(height, tile.minHeight, tile.maxHeight)
 	}
 	if options.ResizeWidth {
-		column.width = width
-		if width == w.columnWidth {
-			column.width = 0
-		}
+		column.width = columnWidth{pixels: width}
 		w.viewOffset = w.bounds.X + w.columnStart(columnIndex) - x
 	}
 	if options.ResizeHeight {
@@ -1733,8 +1740,10 @@ func (w *Workspace) columnWidthAt(index int) int {
 		return max(w.bounds.Width-2*w.gap, columnMinWidth(&column))
 	}
 	width := w.columnWidth
-	if column.width > 0 {
-		width = column.width
+	if column.width.proportional {
+		width = w.presetPixels(PresetSize{Value: column.width.share}, w.bounds.Width)
+	} else if column.width.pixels > 0 {
+		width = column.width.pixels
 	}
 	return clampSizeHint(width, columnMinWidth(&column), columnMaxWidth(&column))
 }

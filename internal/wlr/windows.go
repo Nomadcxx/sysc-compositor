@@ -204,7 +204,9 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 			resize := layout.ResizeOptions{}
 			geometry := view.geometry()
 			if result.DefaultColumnWidth != nil {
-				if result.DefaultColumnWidth.WindowChooses {
+				if share, ok := columnShare(result.DefaultColumnWidth); ok && !openedFloating {
+					c.model.SetWindowWidthFor(view.id, share)
+				} else if result.DefaultColumnWidth.WindowChooses {
 					width = geometry.w
 					if !openedFloating {
 						// The tile holds the border too.
@@ -213,7 +215,7 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 				} else {
 					width = result.DefaultColumnWidth.Resolve(bounds.Width)
 				}
-				resize.ResizeWidth = true
+				resize.ResizeWidth = width > 0
 			}
 			if result.DefaultWindowHeight != nil {
 				if result.DefaultWindowHeight.WindowChooses {

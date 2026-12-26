@@ -22,7 +22,9 @@ paths, so the thirteen binds do what Niri's do.
 
 ## What niri does, and what sysc-compositor does now
 
-Niri stores sizes as proportions of the working area; sysc-compositor stores pixels. The
+Niri stores a column width as a proportion of the working area or as pixels. sysc-compositor stored
+pixels only until 2026-12-26 (`sysc-2487`); it now keeps the proportion too, so the column follows a
+change of output, scale or gaps. Window heights are still pixels. The
 percentage arguments are resolved against the workspace bounds, and the presets are
 `1/3`, `1/2` and `2/3` of the working width or height, as Niri's are.
 

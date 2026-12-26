@@ -282,14 +282,26 @@ func (w *Workspace) SetWindowWidth(id uint64, change SizeChange) bool {
 		!(w.tabSpace.HideWhenSingle && len(w.columns[columnIndex].tiles) == 1) {
 		change.Fixed += w.tabSpace.Size
 	}
+	column := &w.columns[columnIndex]
+	if change.Relative && change.Proportion != 0 {
+		// The share the column has is exact, unlike the one its pixels give.
+		if column.maximized || column.fullWidth {
+			change = SizeChange{Proportion: 100 + change.Proportion}
+		} else if column.width.proportional {
+			change = SizeChange{Proportion: column.width.share*100 + change.Proportion}
+		}
+	}
 	target, ok := w.resolveSize(change, current, w.bounds.Width)
 	if !ok {
 		return false
 	}
-	column := &w.columns[columnIndex]
-	column.width = target
-	if target == w.columnWidth {
-		column.width = 0
+	column.width = columnWidth{pixels: target}
+	if change.Fixed == 0 {
+		// The size limits applied to target apply to the share as well.
+		column.width = columnWidth{proportional: true, share: change.Proportion / 100}
+		if change.Relative || target <= 1 || target >= w.bounds.Width {
+			column.width.share = w.widthShare(target)
+		}
 	}
 	column.fullWidth = false
 	column.presetWidth = false
@@ -337,10 +349,10 @@ func (w *Workspace) SwitchPresetWindowWidth(id uint64, backwards bool) bool {
 	column.presetWidth = true
 	column.presetWidthIdx = next
 	column.fullWidth = false
-	target := w.presetPixels(presets[next], w.bounds.Width)
-	column.width = target
-	if target == w.columnWidth {
-		column.width = 0
+	if preset := presets[next]; preset.Fixed {
+		column.width = columnWidth{pixels: w.presetPixels(preset, w.bounds.Width)}
+	} else {
+		column.width = columnWidth{proportional: true, share: preset.Value}
 	}
 	w.setColumnMaximized(columnIndex, false)
 	w.revealFocused()
@@ -477,10 +489,7 @@ func (w *Workspace) ExpandColumnToAvailableWidth() bool {
 	if target > w.bounds.Width {
 		target = w.bounds.Width
 	}
-	column.width = target
-	if target == w.columnWidth {
-		column.width = 0
-	}
+	column.width = columnWidth{pixels: target}
 	column.fullWidth = false
 	column.presetWidth = false
 	w.viewOffset = left - w.gap
@@ -709,8 +718,7 @@ func (w *Workspace) resolveSize(change SizeChange, current, working int) (int, b
 		if change.Relative {
 			// Niri measures a relative change against the share of the
 			// working area that the column or the window already takes.
-			currentShare := (float64(current) + float64(w.gap)) / float64(working-w.gap)
-			share = currentShare + change.Proportion/100
+			share += float64(current+w.gap) / float64(working-w.gap)
 		}
 		target = w.proportionPixels(share, working)
 	}
@@ -743,6 +751,12 @@ func (w *Workspace) presetIndex(presets []PresetSize, current, working int, back
 		}
 	}
 	return 0
+}
+
+// widthShare is the share of the working width that a column of the given width
+// takes, the reverse of proportionPixels.
+func (w *Workspace) widthShare(width int) float64 {
+	return float64(width+w.gap) / float64(w.bounds.Width-w.gap)
 }
 
 // proportionPixels turns a share of the working area into pixels, the way Niri
