@@ -564,6 +564,9 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		if !adopted {
 			return
 		}
+		if c.syncOutputHDR(data, so) {
+			return // the frame after the switch draws the scene
+		}
 		c.syncTopLayerStacking(data)
 		c.flushWindowState()
 		var before C.uint32_t
@@ -632,6 +635,8 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		c.releaseCommitted(data)
 		delete(c.backendOutputs, data)
 		delete(c.vrrRequested, data)
+		delete(c.hdrRequested, data)
+		delete(c.hdrBlocked, data)
 		c.placeOutputs()
 		c.publishOutputConfiguration()
 		// Losing the last external output brings the laptop panel back.

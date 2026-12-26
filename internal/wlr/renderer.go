@@ -152,6 +152,7 @@ func (c *Compositor) recoverRenderer() error {
 			break
 		}
 	}
+	c.hdrRequested = nil // the brightness of SDR went with the old renderer
 	c.watchRendererLoss()
 	if c.pipewire != nil {
 		c.pipewire.setRenderer()

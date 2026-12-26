@@ -68,6 +68,9 @@ func (c *Compositor) syncOutputVRR(pointer unsafe.Pointer) {
 		return
 	}
 	if !bool(C.sysc_output_vrr(output, C.bool(want))) {
+		if want && c.giveUpHDRForVRR(pointer) {
+			return
+		}
 		fmt.Fprintf(os.Stderr, "sysc-compositor: output %s refused VRR=%t\n", outputName(pointer), want)
 		return
 	}
