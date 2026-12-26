@@ -211,6 +211,9 @@ func run(name string, options runOptions, env Env) int {
 		<-ch
 		s.Terminate()
 	}()
+	if requestRealtime() == nil {
+		fmt.Fprintf(env.Stderr, "%s: real-time scheduling is on\n", name)
+	}
 	if err := s.Run(); err != nil {
 		fmt.Fprintf(env.Stderr, "%s: %v\n", name, err)
 		return 1
