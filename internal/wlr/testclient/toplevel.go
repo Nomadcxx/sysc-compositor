@@ -71,7 +71,7 @@ static const struct wl_message sysc_idle_wm_base_requests[] = {
 };
 static const struct wl_message sysc_idle_wm_base_events[] = {{"ping", "u", NULL}};
 static const struct wl_interface sysc_idle_wm_base_interface = {
-	"xdg_wm_base", 1, 4, sysc_idle_wm_base_requests, 1, sysc_idle_wm_base_events,
+	"xdg_wm_base", 5, 4, sysc_idle_wm_base_requests, 1, sysc_idle_wm_base_events,
 };
 static const struct wl_message sysc_idle_xdg_surface_requests[] = {
 	{"destroy", "", NULL},
@@ -82,7 +82,7 @@ static const struct wl_message sysc_idle_xdg_surface_requests[] = {
 };
 static const struct wl_message sysc_idle_xdg_surface_events[] = {{"configure", "u", NULL}};
 static const struct wl_interface sysc_idle_xdg_surface_interface = {
-	"xdg_surface", 1, 5, sysc_idle_xdg_surface_requests, 1, sysc_idle_xdg_surface_events,
+	"xdg_surface", 5, 5, sysc_idle_xdg_surface_requests, 1, sysc_idle_xdg_surface_events,
 };
 static const struct wl_message sysc_idle_xdg_toplevel_requests[] = {
 	{"destroy", "", NULL}, {"set_parent", "?o", NULL},
@@ -95,9 +95,11 @@ static const struct wl_message sysc_idle_xdg_toplevel_requests[] = {
 static const struct wl_message sysc_idle_xdg_toplevel_events[] = {
 	{"configure", "iia", NULL},
 	{"close", "", NULL},
+	{"configure_bounds", "4ii", NULL},
+	{"wm_capabilities", "5a", NULL},
 };
 static const struct wl_interface sysc_idle_xdg_toplevel_interface = {
-	"xdg_toplevel", 1, 14, sysc_idle_xdg_toplevel_requests, 2, sysc_idle_xdg_toplevel_events,
+	"xdg_toplevel", 5, 14, sysc_idle_xdg_toplevel_requests, 4, sysc_idle_xdg_toplevel_events,
 };
 static const struct wl_message sysc_idle_notifier_requests[] = {
 	{"destroy", "", NULL},
@@ -510,6 +512,8 @@ struct sysc_idle_client {
 	int configured_width, configured_height;
 	int first_width, first_height; // of the first configure since it was unmapped
 	bool configured_maximized;
+	bool configured_resizing;
+	uint32_t capabilities; // a bit for each xdg_toplevel.wm_capabilities value
 	bool configured;
 	int events[SYSC_IDLE_EVENTS];
 	int head, tail;
@@ -546,7 +550,7 @@ static void sysc_idle_global(void *data, struct wl_registry *registry,
 	} else if (strcmp(interface, "zwlr_virtual_pointer_manager_v1") == 0) {
 		c->virtual_pointer_manager = wl_registry_bind(registry, name, &sysc_virtual_pointer_manager_interface, 2);
 	} else if (strcmp(interface, "xdg_wm_base") == 0) {
-		c->wm_base = wl_registry_bind(registry, name, &sysc_idle_wm_base_interface, 1);
+		c->wm_base = wl_registry_bind(registry, name, &sysc_idle_wm_base_interface, 5);
 	} else if (strcmp(interface, "ext_idle_notifier_v1") == 0) {
 		c->notifier = wl_registry_bind(registry, name, &sysc_idle_notifier_interface, 1);
 	} else if (strcmp(interface, "zwp_idle_inhibit_manager_v1") == 0) {
@@ -611,21 +615,35 @@ static void sysc_idle_toplevel_configure(void *data, struct wl_proxy *proxy,
 		c->first_width = width;
 		c->first_height = height;
 	}
-	c->configured_maximized = false;
+	c->configured_maximized = c->configured_resizing = false;
 	uint32_t *state;
 	wl_array_for_each(state, states) {
 		if (*state == 1) { // xdg_toplevel.state.maximized
 			c->configured_maximized = true;
+		} else if (*state == 3) { // xdg_toplevel.state.resizing
+			c->configured_resizing = true;
 		}
 	}
 }
 static void sysc_idle_toplevel_close(void *data, struct wl_proxy *proxy) {
 	((struct sysc_idle_client *)data)->close_requested = true;
 }
+static void sysc_idle_toplevel_bounds(void *data, struct wl_proxy *proxy, int32_t width, int32_t height) {}
+static void sysc_idle_toplevel_capabilities(void *data, struct wl_proxy *proxy, struct wl_array *capabilities) {
+	struct sysc_idle_client *c = data;
+	c->capabilities = 0;
+	uint32_t *capability;
+	wl_array_for_each(capability, capabilities) {
+		c->capabilities |= 1u << *capability;
+	}
+}
 static const struct {
 	void (*configure)(void *, struct wl_proxy *, int32_t, int32_t, struct wl_array *);
 	void (*close)(void *, struct wl_proxy *);
-} sysc_idle_toplevel_listener = { sysc_idle_toplevel_configure, sysc_idle_toplevel_close };
+	void (*configure_bounds)(void *, struct wl_proxy *, int32_t, int32_t);
+	void (*wm_capabilities)(void *, struct wl_proxy *, struct wl_array *);
+} sysc_idle_toplevel_listener = { sysc_idle_toplevel_configure, sysc_idle_toplevel_close,
+	sysc_idle_toplevel_bounds, sysc_idle_toplevel_capabilities };
 
 static void sysc_idle_push(struct sysc_idle_client *c, int event) {
 	int next = (c->tail + 1) % SYSC_IDLE_EVENTS;
@@ -889,13 +907,13 @@ static int sysc_idle_client_start(const char *display_name, uint32_t timeout_ms,
 	wl_seat_add_listener(c->seat, &sysc_seat_listener, c);
 	c->surface = wl_compositor_create_surface(c->compositor);
 	c->xdg_surface = wl_proxy_marshal_flags(c->wm_base, 2, &sysc_idle_xdg_surface_interface,
-			1, 0, NULL, c->surface);
+			5, 0, NULL, c->surface);
 	if (c->surface == NULL || c->xdg_surface == NULL) {
 		return 5;
 	}
 	wl_proxy_add_listener(c->xdg_surface, (void (**)(void))&sysc_idle_xdg_surface_listener, c);
 	c->toplevel = wl_proxy_marshal_flags(c->xdg_surface, 1, &sysc_idle_xdg_toplevel_interface,
-			1, 0, NULL);
+			5, 0, NULL);
 	if (c->toplevel == NULL) {
 		return 6;
 	}
@@ -2007,6 +2025,16 @@ func (c *ToplevelClient) InhibitShortcuts() error {
 	}
 	return nil
 }
+
+// Resizing reports whether the last configure carried the resizing state.
+func (c *ToplevelClient) Resizing() (bool, error) {
+	err := c.SyncInput()
+	return bool(c.state.configured_resizing), err
+}
+
+// Capabilities is what the compositor said it supports, a bit for each
+// xdg_toplevel.wm_capabilities value.
+func (c *ToplevelClient) Capabilities() uint32 { return uint32(c.state.capabilities) }
 
 // BindGestures asks for the pinch and hold gestures of the pointer.
 func (c *ToplevelClient) BindGestures() error {

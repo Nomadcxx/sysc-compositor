@@ -18,6 +18,9 @@ import (
 // send_initial_configure, so that the client draws at the right size at once.
 func (c *Compositor) configureNewWindow(view *toplevelView) {
 	toplevel := view.toplevel
+	// wlroots claims minimize and a window menu too unless told otherwise.
+	C.wlr_xdg_toplevel_set_wm_capabilities(toplevel,
+		C.WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE|C.WLR_XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN)
 	// The rules are matched against the state of an unmapped window.
 	rules := config.ResolveWindowRules(c.windowRules,
 		cString(toplevel.app_id), cString(toplevel.title), config.UnmappedWindowState(c.atStartup))

@@ -1668,10 +1668,21 @@ func (c *Compositor) startPointerGrab(view *toplevelView, mode pointerGrabMode,
 	}
 	c.grabView = view
 	c.grabButton = button
+	if mode == grabResize {
+		setResizing(view, true)
+	}
 	// Niri starts its grabs with Focus::Clear: the window under the pointer
 	// gets a leave rather than an enter that stops moving.
 	C.wlr_seat_pointer_notify_clear_focus(c.seat)
 	return true
+}
+
+// setResizing tells a client that its window is being resized, for the length
+// of the drag. An unmapped toplevel takes no configure.
+func setResizing(view *toplevelView, resizing bool) {
+	if view != nil && view.toplevel != nil && bool(view.toplevel.base.initialized) {
+		C.wlr_xdg_toplevel_set_resizing(view.toplevel, C.bool(resizing))
+	}
 }
 
 func (c *Compositor) clearPointerGrab() {
@@ -1689,6 +1700,9 @@ func (c *Compositor) clearPointerGrab() {
 		c.model.SetFloatingGeometry(c.grabView.id, layout.Bounds{
 			X: x, Y: y, Width: geometry.w, Height: geometry.h,
 		})
+	}
+	if c.pointerGrab != nil && c.pointerGrab.mode == grabResize {
+		setResizing(c.grabView, false)
 	}
 	c.pointerGrab = nil
 	c.grabView = nil
