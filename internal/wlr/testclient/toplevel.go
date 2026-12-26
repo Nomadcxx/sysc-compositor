@@ -8,6 +8,7 @@ package testclient
 #include <poll.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -281,6 +282,40 @@ static const struct wl_message sysc_relative_pointer_events[] = {
 static const struct wl_interface sysc_relative_pointer_interface = {
 	"zwp_relative_pointer_v1", 1, 1, sysc_relative_pointer_requests, 1, sysc_relative_pointer_events,
 };
+// pointer-gestures-unstable-v1. The pinch and hold interfaces share their
+// destructor and the shapes of begin and end.
+static const struct wl_interface sysc_pinch_interface, sysc_hold_interface;
+static const struct wl_interface *sysc_gesture_types[] = {
+	&sysc_pinch_interface, &wl_pointer_interface,
+	&sysc_hold_interface, &wl_pointer_interface,
+	NULL, NULL, &wl_surface_interface, NULL, NULL,
+};
+static const struct wl_message sysc_gestures_requests[] = {
+	{"get_swipe_gesture", "no", NULL},
+	{"get_pinch_gesture", "no", sysc_gesture_types},
+	{"release", "2", NULL},
+	{"get_hold_gesture", "3no", sysc_gesture_types + 2},
+};
+static const struct wl_interface sysc_gestures_interface = {
+	"zwp_pointer_gestures_v1", 3, 4, sysc_gestures_requests, 0, NULL,
+};
+static const struct wl_message sysc_gesture_requests[] = {{"destroy", "", NULL}};
+static const struct wl_message sysc_pinch_events[] = {
+	{"begin", "uuou", sysc_gesture_types + 4},
+	{"update", "uffff", sysc_gesture_types + 4},
+	{"end", "uui", sysc_gesture_types + 4},
+};
+static const struct wl_interface sysc_pinch_interface = {
+	"zwp_pointer_gesture_pinch_v1", 2, 1, sysc_gesture_requests, 3, sysc_pinch_events,
+};
+static const struct wl_message sysc_hold_events[] = {
+	{"begin", "3uuou", sysc_gesture_types + 4},
+	{"end", "3uui", sysc_gesture_types + 4},
+};
+static const struct wl_interface sysc_hold_interface = {
+	"zwp_pointer_gesture_hold_v1", 3, 1, sysc_gesture_requests, 2, sysc_hold_events,
+};
+
 static const struct wl_message sysc_pointer_constraints_requests[] = {
 	{"destroy", "", NULL},
 	{"lock_pointer", "noo?ou", sysc_idle_types + 18},
@@ -446,6 +481,8 @@ struct sysc_idle_client {
 	struct wl_proxy *shortcuts_manager, *shortcuts_inhibitor;
 	struct wl_proxy *relative_manager, *relative_pointer, *constraints, *locked_pointer;
 	bool pointer_locked;
+	struct wl_proxy *gestures, *pinch, *hold;
+	char gesture_log[512];
 	struct wl_proxy *text_input_manager, *input_method_manager, *text_input, *input_method;
 	struct wl_proxy *input_popup;
 	struct wl_surface *popup_surface;
@@ -522,6 +559,8 @@ static void sysc_idle_global(void *data, struct wl_registry *registry,
 	} else if (strcmp(interface, "zwp_relative_pointer_manager_v1") == 0) {
 		c->relative_manager = wl_registry_bind(registry, name,
 				&sysc_relative_pointer_manager_interface, 1);
+	} else if (strcmp(interface, "zwp_pointer_gestures_v1") == 0 && version >= 3) {
+		c->gestures = wl_registry_bind(registry, name, &sysc_gestures_interface, 3);
 	} else if (strcmp(interface, "zwp_pointer_constraints_v1") == 0) {
 		c->constraints = wl_registry_bind(registry, name, &sysc_pointer_constraints_interface, 1);
 	} else if (strcmp(interface, "wl_subcompositor") == 0) {
@@ -1134,6 +1173,59 @@ static const struct {
 	void (*locked)(void *, struct wl_proxy *);
 	void (*unlocked)(void *, struct wl_proxy *);
 } sysc_locked_pointer_listener = { sysc_pointer_locked, sysc_pointer_unlocked };
+
+static void sysc_gesture_log(struct sysc_idle_client *c, const char *format, ...) {
+	size_t used = strlen(c->gesture_log);
+	va_list args;
+	va_start(args, format);
+	vsnprintf(c->gesture_log + used, sizeof(c->gesture_log) - used, format, args);
+	va_end(args);
+}
+static void sysc_pinch_begin(void *data, struct wl_proxy *pinch, uint32_t serial,
+		uint32_t time, struct wl_surface *surface, uint32_t fingers) {
+	sysc_gesture_log(data, "pinch begin %u;", fingers);
+}
+static void sysc_pinch_update(void *data, struct wl_proxy *pinch, uint32_t time,
+		wl_fixed_t dx, wl_fixed_t dy, wl_fixed_t scale, wl_fixed_t rotation) {
+	sysc_gesture_log(data, "pinch update %g %g %g %g;", wl_fixed_to_double(dx),
+			wl_fixed_to_double(dy), wl_fixed_to_double(scale), wl_fixed_to_double(rotation));
+}
+static void sysc_pinch_end(void *data, struct wl_proxy *pinch, uint32_t serial,
+		uint32_t time, int32_t cancelled) {
+	sysc_gesture_log(data, "pinch end %d;", cancelled);
+}
+static const struct {
+	void (*begin)(void *, struct wl_proxy *, uint32_t, uint32_t, struct wl_surface *, uint32_t);
+	void (*update)(void *, struct wl_proxy *, uint32_t, wl_fixed_t, wl_fixed_t, wl_fixed_t, wl_fixed_t);
+	void (*end)(void *, struct wl_proxy *, uint32_t, uint32_t, int32_t);
+} sysc_pinch_listener = { sysc_pinch_begin, sysc_pinch_update, sysc_pinch_end };
+static void sysc_hold_begin(void *data, struct wl_proxy *hold, uint32_t serial,
+		uint32_t time, struct wl_surface *surface, uint32_t fingers) {
+	sysc_gesture_log(data, "hold begin %u;", fingers);
+}
+static void sysc_hold_end(void *data, struct wl_proxy *hold, uint32_t serial,
+		uint32_t time, int32_t cancelled) {
+	sysc_gesture_log(data, "hold end %d;", cancelled);
+}
+static const struct {
+	void (*begin)(void *, struct wl_proxy *, uint32_t, uint32_t, struct wl_surface *, uint32_t);
+	void (*end)(void *, struct wl_proxy *, uint32_t, uint32_t, int32_t);
+} sysc_hold_listener = { sysc_hold_begin, sysc_hold_end };
+
+// Asks for the pinch and hold gestures of the pointer.
+static int sysc_client_bind_gestures(struct sysc_idle_client *c) {
+	if (c->gestures == NULL || c->pointer == NULL) {
+		return 1;
+	}
+	c->pinch = wl_proxy_marshal_flags(c->gestures, 1, &sysc_pinch_interface, 2, 0, NULL, c->pointer);
+	c->hold = wl_proxy_marshal_flags(c->gestures, 3, &sysc_hold_interface, 3, 0, NULL, c->pointer);
+	if (c->pinch == NULL || c->hold == NULL) {
+		return 2;
+	}
+	wl_proxy_add_listener(c->pinch, (void (**)(void))&sysc_pinch_listener, c);
+	wl_proxy_add_listener(c->hold, (void (**)(void))&sysc_hold_listener, c);
+	return wl_display_roundtrip(c->display) < 0 ? 3 : 0;
+}
 
 // Takes relative motion and asks for a persistent pointer lock on the toplevel.
 static int sysc_client_lock_pointer(struct sysc_idle_client *c) {
@@ -1914,6 +2006,22 @@ func (c *ToplevelClient) InhibitShortcuts() error {
 		return fmt.Errorf("Wayland shortcuts inhibit request failed at step %d", code)
 	}
 	return nil
+}
+
+// BindGestures asks for the pinch and hold gestures of the pointer.
+func (c *ToplevelClient) BindGestures() error {
+	if code := int(C.sysc_client_bind_gestures(c.state)); code != 0 {
+		return fmt.Errorf("Wayland pointer gesture request failed at step %d", code)
+	}
+	return nil
+}
+
+// Gestures returns the pinch and hold events received so far, in order.
+func (c *ToplevelClient) Gestures() (string, error) {
+	if err := c.SyncInput(); err != nil {
+		return "", err
+	}
+	return C.GoString(&c.state.gesture_log[0]), nil
 }
 
 // LockPointer takes relative motion and asks for a persistent pointer lock

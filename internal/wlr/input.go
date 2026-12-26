@@ -457,13 +457,33 @@ func (c *Compositor) attachPointerGestureListeners(device unsafe.Pointer, pointe
 			c.userActivity(false)
 			c.handlePointerSwipeEnd(device, data)
 		}),
-		// ponytail: pinch and hold are not handled or forwarded yet; they
-		// only count as activity, a begin waking the monitors as in Niri.
-		AddListener(unsafe.Pointer(&pointer.events.pinch_begin), func(unsafe.Pointer) { c.userActivity(true) }),
-		AddListener(unsafe.Pointer(&pointer.events.pinch_update), func(unsafe.Pointer) { c.userActivity(false) }),
-		AddListener(unsafe.Pointer(&pointer.events.pinch_end), func(unsafe.Pointer) { c.userActivity(false) }),
-		AddListener(unsafe.Pointer(&pointer.events.hold_begin), func(unsafe.Pointer) { c.userActivity(true) }),
-		AddListener(unsafe.Pointer(&pointer.events.hold_end), func(unsafe.Pointer) { c.userActivity(false) }),
+		// Pinch and hold belong to the client under the pointer, as in Niri.
+		AddListener(unsafe.Pointer(&pointer.events.pinch_begin), func(data unsafe.Pointer) {
+			c.userActivity(true)
+			event := (*C.struct_wlr_pointer_pinch_begin_event)(data)
+			C.wlr_pointer_gestures_v1_send_pinch_begin(c.pointerGestures, c.seat, event.time_msec, event.fingers)
+		}),
+		AddListener(unsafe.Pointer(&pointer.events.pinch_update), func(data unsafe.Pointer) {
+			c.userActivity(false)
+			event := (*C.struct_wlr_pointer_pinch_update_event)(data)
+			C.wlr_pointer_gestures_v1_send_pinch_update(c.pointerGestures, c.seat, event.time_msec,
+				event.dx, event.dy, event.scale, event.rotation)
+		}),
+		AddListener(unsafe.Pointer(&pointer.events.pinch_end), func(data unsafe.Pointer) {
+			c.userActivity(false)
+			event := (*C.struct_wlr_pointer_pinch_end_event)(data)
+			C.wlr_pointer_gestures_v1_send_pinch_end(c.pointerGestures, c.seat, event.time_msec, event.cancelled)
+		}),
+		AddListener(unsafe.Pointer(&pointer.events.hold_begin), func(data unsafe.Pointer) {
+			c.userActivity(true)
+			event := (*C.struct_wlr_pointer_hold_begin_event)(data)
+			C.wlr_pointer_gestures_v1_send_hold_begin(c.pointerGestures, c.seat, event.time_msec, event.fingers)
+		}),
+		AddListener(unsafe.Pointer(&pointer.events.hold_end), func(data unsafe.Pointer) {
+			c.userActivity(false)
+			event := (*C.struct_wlr_pointer_hold_end_event)(data)
+			C.wlr_pointer_gestures_v1_send_hold_end(c.pointerGestures, c.seat, event.time_msec, event.cancelled)
+		}),
 	}
 	c.pointerGestureListeners[device] = listeners
 	c.keep(listeners...)

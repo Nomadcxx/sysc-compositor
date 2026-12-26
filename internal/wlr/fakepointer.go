@@ -206,6 +206,34 @@ static void sysc_fake_pointer_swipe_end(struct wlr_pointer *pointer, uint32_t ti
 	wl_signal_emit_mutable(&pointer->events.swipe_end, &event);
 }
 
+static void sysc_fake_pointer_pinch(struct wlr_pointer *pointer, uint32_t fingers,
+		double dx, double dy, double scale, double rotation, bool cancelled) {
+	struct wlr_pointer_pinch_begin_event begin = {
+		.pointer = pointer, .time_msec = 1000, .fingers = fingers,
+	};
+	wl_signal_emit_mutable(&pointer->events.pinch_begin, &begin);
+	struct wlr_pointer_pinch_update_event update = {
+		.pointer = pointer, .time_msec = 1010, .fingers = fingers,
+		.dx = dx, .dy = dy, .scale = scale, .rotation = rotation,
+	};
+	wl_signal_emit_mutable(&pointer->events.pinch_update, &update);
+	struct wlr_pointer_pinch_end_event end = {
+		.pointer = pointer, .time_msec = 1020, .cancelled = cancelled,
+	};
+	wl_signal_emit_mutable(&pointer->events.pinch_end, &end);
+}
+
+static void sysc_fake_pointer_hold(struct wlr_pointer *pointer, uint32_t fingers, bool cancelled) {
+	struct wlr_pointer_hold_begin_event begin = {
+		.pointer = pointer, .time_msec = 2000, .fingers = fingers,
+	};
+	wl_signal_emit_mutable(&pointer->events.hold_begin, &begin);
+	struct wlr_pointer_hold_end_event end = {
+		.pointer = pointer, .time_msec = 2010, .cancelled = cancelled,
+	};
+	wl_signal_emit_mutable(&pointer->events.hold_end, &end);
+}
+
 static bool sysc_test_request_drag(struct wlr_seat *seat, struct wlr_surface *origin, uint32_t serial) {
  struct wlr_seat_client *client = wlr_seat_client_for_wl_client(seat, wl_resource_get_client(origin->resource));
  if (client == NULL) return false;
@@ -496,6 +524,17 @@ func (f *fakePointer) swipeUpdateAt(timeMsec, fingers uint32, dx, dy float64) {
 
 func (f *fakePointer) swipeEndAt(timeMsec uint32, cancelled bool) {
 	C.sysc_fake_pointer_swipe_end(f.pointer, C.uint32_t(timeMsec), C.bool(cancelled))
+}
+
+// pinch sends a whole pinch gesture with one update.
+func (f *fakePointer) pinch(fingers uint32, dx, dy, scale, rotation float64, cancelled bool) {
+	C.sysc_fake_pointer_pinch(f.pointer, C.uint32_t(fingers), C.double(dx), C.double(dy),
+		C.double(scale), C.double(rotation), C.bool(cancelled))
+}
+
+// hold sends a whole hold gesture.
+func (f *fakePointer) hold(fingers uint32, cancelled bool) {
+	C.sysc_fake_pointer_hold(f.pointer, C.uint32_t(fingers), C.bool(cancelled))
 }
 
 // requestTestDrag enters the same wlroots request path as wl_data_device.start_drag.
