@@ -256,20 +256,29 @@ func (c *Compositor) createLayerTrees() bool {
 // the window draws over the Top layer. A workspace switch or the overview puts
 // the Top layer back on top; windowed fullscreen never counts.
 func (c *Compositor) rendersAboveTopLayer(output string) bool {
+	return c.windowAboveTopLayer(output) != nil
+}
+
+// windowAboveTopLayer is the fullscreen window that draws over the Top layer
+// of an output, or nil.
+func (c *Compositor) windowAboveTopLayer(output string) *toplevelView {
 	if c.model == nil || c.overviewShown() || c.animations[workspaceSwitchKey(output)] != nil {
-		return false
+		return nil
 	}
 	if _, switching := c.model.WorkspaceRenderOffset(output); switching {
-		return false
+		return nil
 	}
 	for _, view := range c.views {
 		if view != nil && view.mapped && view.coversOutput && view.presentationVisible && view.outputName == output {
-			return view.workspaceID != c.model.ViewGestureWorkspace() &&
-				!c.hasAnimation(animationKey{owner: view.id, property: "x"}) &&
-				!c.hasAnimation(animationKey{owner: view.id, property: "y"})
+			if view.workspaceID == c.model.ViewGestureWorkspace() ||
+				c.hasAnimation(animationKey{owner: view.id, property: "x"}) ||
+				c.hasAnimation(animationKey{owner: view.id, property: "y"}) {
+				return nil
+			}
+			return view
 		}
 	}
-	return false
+	return nil
 }
 
 // syncTopLayerStacking moves an output's Top surfaces, and the pop-ups in
