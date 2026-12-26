@@ -499,11 +499,11 @@ func (c *Compositor) applyOutputConfig(pointer unsafe.Pointer, testOnly, strict 
 	adaptiveSync := 0
 	if section != nil {
 		target, transform, scale = section.Mode, section.Transform, section.Scale
-		// On demand waits for a window that asks for VRR (slice 5), so it
-		// starts off, as Niri's does with no such window shown.
-		if section.VRR != nil && !section.VRR.OnDemand {
-			adaptiveSync = 1
-		}
+	}
+	// On demand follows the windows shown now, so a reload during a game does
+	// not switch VRR off for a frame.
+	if c.outputWantsVRR(pointer) {
+		adaptiveSync = 1
 	}
 	// A nested output is sized by its host window: as Niri's winit backend
 	// does, a configured mode or modeline leaves it alone. wlroots' Wayland
