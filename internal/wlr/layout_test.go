@@ -202,9 +202,6 @@ window-rule {
 		if !window.Fullscreen {
 			t.Error("open-fullscreen rule did not set the model fullscreen state")
 		}
-		if window.Tile.Width != 420 || window.Tile.Height != 260 {
-			t.Errorf("retained tile after rules = %dx%d, want 420x260", window.Tile.Width, window.Tile.Height)
-		}
 		bounds := c.layoutBox()
 		if x, y := view.treePosition(); x != bounds.x || y != bounds.y {
 			t.Errorf("fullscreen position = (%d,%d), want output origin (%d,%d)", x, y, bounds.x, bounds.y)
@@ -488,7 +485,7 @@ func TestFullscreenRequestReconcilesOutputSceneAndFocus(t *testing.T) {
 	if err != nil {
 		t.Skipf("weston-terminal unavailable: %v", err)
 	}
-	c := newNested(t)
+	c := newNestedWith(t, Options{Animations: config.Animations{Off: true}})
 	headless, err := addHeadlessTestOutput(c, 800, 600)
 	if err != nil {
 		t.Fatal(err)
@@ -554,7 +551,7 @@ func TestFullscreenRequestReconcilesOutputSceneAndFocus(t *testing.T) {
 			t.Errorf("focused output after fullscreen request = %q, want %q", got, targetOutput)
 		}
 		if bool(sibling.tree.node.enabled) {
-			t.Error("target sibling scene node remained enabled beneath fullscreen window")
+			t.Error("the neighbour of a fullscreen window is still drawn")
 		}
 		c.Terminate()
 	}

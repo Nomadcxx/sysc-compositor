@@ -151,23 +151,92 @@ func (w *Workspace) IsMaximized(id uint64) bool {
 	return ok && w.columns[column].maximized
 }
 
-// setColumnMaximized changes a column's maximized state. The focused column
-// gets the view it had before when it stops being maximized.
-func (w *Workspace) setColumnMaximized(index int, maximized bool) {
-	column := &w.columns[index]
-	if column.maximized == maximized {
-		return
+// SetFullscreenBounds supplies the whole output area, panels included.
+func (w *Workspace) SetFullscreenBounds(bounds Bounds) {
+	w.fullscreenBounds = bounds
+	w.revealFocused()
+}
+
+// IsFullscreen reports whether a window's column is fullscreen.
+func (w *Workspace) IsFullscreen(id uint64) bool {
+	column, _, ok := w.locationOf(id)
+	return ok && w.columns[column].fullscreen
+}
+
+// FocusedFullscreen is the shown window of the strip's focused column, if that
+// column is fullscreen. A floating window may have the keyboard focus.
+func (w *Workspace) FocusedFullscreen() (uint64, bool) {
+	if w.focused < 0 || w.focused >= len(w.columns) || !w.columns[w.focused].fullscreen {
+		return 0, false
 	}
-	column.maximized = maximized
-	if index != w.focused {
-		return
+	column := w.columns[w.focused]
+	return column.tiles[column.active].id, true
+}
+
+// SetFullscreen follows Niri's set_fullscreen. A window leaves a column that it
+// shares, except a tabbed one, which goes fullscreen as a group.
+func (w *Workspace) SetFullscreen(id uint64, fullscreen bool) bool {
+	index, _, ok := w.locationOf(id)
+	if !ok || w.columns[index].fullscreen == fullscreen {
+		return false
 	}
+	if fullscreen && len(w.columns[index].tiles) > 1 && w.columns[index].display != ColumnDisplayTabbed {
+		w.ConsumeOrExpelWindowRight(&id)
+		index, _, _ = w.locationOf(id)
+	}
+	w.setColumnMode(index, w.columns[index].maximized, fullscreen)
+	index, tileIndex, _ := w.locationOf(id)
+	if tile := &w.columns[index].tiles[tileIndex]; !fullscreen && !w.columns[index].maximized && tile.restoreToFloating {
+		// It was unmaximized while it was fullscreen.
+		tile.restoreToFloating = false
+		w.SetWindowFloating(id, true, Bounds{})
+	}
+	w.revealFocused()
+	return true
+}
+
+// fullArea is the area a fullscreen or maximized column takes.
+func (w *Workspace) fullArea(index int) (Bounds, bool) {
+	switch column := w.columns[index]; {
+	case column.fullscreen:
+		return w.fullscreenBounds, true
+	case column.maximized:
+		return w.maximizedBounds, true
+	}
+	return Bounds{}, false
+}
+
+// setColumnMode changes a column's maximized and fullscreen states. The focused
+// column gets the view it had before when it is neither any more.
+func (w *Workspace) setColumnMode(index int, maximized, fullscreen bool) {
+	_, before := w.fullArea(index)
 	start := w.columnStart(index)
-	if maximized {
+	focusedStart := w.focusedColumnStart()
+	w.columns[index].maximized, w.columns[index].fullscreen = maximized, fullscreen
+	_, after := w.fullArea(index)
+	if index < w.focused {
+		w.viewOffset += w.focusedColumnStart() - focusedStart
+	}
+	if index != w.focused || before == after {
+		return
+	}
+	if after {
 		w.restoreView = new(w.viewOffset - start)
 	} else if w.restoreView != nil {
 		w.viewOffset = start + *w.restoreView
 		w.restoreView = nil
+	}
+}
+
+func (w *Workspace) setColumnMaximized(index int, maximized bool) {
+	w.setColumnMode(index, maximized, w.columns[index].fullscreen)
+}
+
+// endFullForStack ends both states of a column that stacks its windows, for one
+// that is to have several.
+func (w *Workspace) endFullForStack(index int) {
+	if w.columns[index].display != ColumnDisplayTabbed {
+		w.setColumnMode(index, false, false)
 	}
 }
 
@@ -197,7 +266,7 @@ func (w *Workspace) SetMaximized(id uint64, maximize bool) bool {
 	column := &w.columns[columnIndex]
 	if maximize {
 		column.tiles[tileIndex].restoreToFloating = restoreFloating
-	} else if column.tiles[tileIndex].restoreToFloating {
+	} else if column.tiles[tileIndex].restoreToFloating && !column.fullscreen {
 		column.tiles[tileIndex].restoreToFloating = false
 		w.SetWindowFloating(id, true, Bounds{})
 	}

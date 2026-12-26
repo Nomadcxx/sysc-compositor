@@ -228,7 +228,7 @@ func (c *Compositor) syncViewDecorations(view *toplevelView) {
 	if view == nil || view.toplevel == nil || view.tree == nil {
 		return
 	}
-	visible := view.mapped && view.presentationVisible && !view.fullscreen && !c.openShaderOwnsView(view)
+	visible := view.mapped && view.presentationVisible && !view.offOutput && !view.fullscreen && !c.openShaderOwnsView(view)
 	geometry := view.geometry()
 	visualWidth, visualHeight := geometry.w, geometry.h
 	if view.resizeSnapshot != nil {

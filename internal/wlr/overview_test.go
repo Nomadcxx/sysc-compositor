@@ -697,7 +697,10 @@ func TestTiledModDragShowsInsertHintAndCommitsOnRelease(t *testing.T) {
 		output := c.model.Snapshot().FocusedOutput
 		c.model.MapWindow(900, output)
 		c.model.MapWindow(901, output)
+		// The two new ones scrolled it out of view.
+		c.model.FocusWindow(view.id)
 		c.applyWorkspaceModel()
+		c.tickAnimations(time.Now().Add(time.Minute))
 		keyboard, pointer = c.addFakeKeyboard(), c.addFakePointer()
 		if keyboard == nil || pointer == nil {
 			t.Error("could not attach fake input devices")

@@ -116,12 +116,6 @@ func (c *Compositor) presentWorkspaceSwitch() {
 		}
 		count[workspace.Output]++
 	}
-	fullscreen := make(map[uint64]uint64)
-	for _, window := range snapshot.Windows {
-		if window.Fullscreen {
-			fullscreen[window.WorkspaceID] = window.ID
-		}
-	}
 	views := make(map[uint64]*toplevelView, len(c.views))
 	for _, view := range c.views {
 		if view != nil && view.tree != nil && view.mapped {
@@ -135,10 +129,7 @@ func (c *Compositor) presentWorkspaceSwitch() {
 			continue
 		}
 		steps := float64(position[window.WorkspaceID]-active[window.Output]) - offset
-		shown := math.Abs(steps) <= 1 && (window.Tile.Visible || window.Fullscreen)
-		if id := fullscreen[window.WorkspaceID]; id != 0 {
-			shown = shown && id == window.ID
-		}
+		shown := math.Abs(steps) <= 1 && window.Tile.Visible
 		// A workspace in view draws, decorations and all, until the switch
 		// settles and applyWorkspaceModel restores the model's visibility.
 		view.presentationVisible = shown

@@ -354,7 +354,11 @@ func (c *Compositor) applyFullscreen(view *toplevelView) {
 	}
 	if !fullscreen {
 		C.wlr_xdg_toplevel_set_fullscreen(toplevel, false)
-		C.wlr_xdg_toplevel_set_size(toplevel, 0, 0)
+		if view.mapped && c.model != nil {
+			c.applyWorkspaceModel()
+		} else {
+			C.wlr_xdg_toplevel_set_size(toplevel, 0, 0)
+		}
 		return
 	}
 	requestedOutput := toplevel.requested.fullscreen_output
@@ -392,10 +396,12 @@ func (c *Compositor) applyFullscreen(view *toplevelView) {
 		}
 	}
 	C.wlr_xdg_toplevel_set_fullscreen(toplevel, true)
-	var box C.struct_wlr_box
-	C.sysc_output_layout_box(c.layout, output, &box)
-	C.wlr_xdg_toplevel_set_size(toplevel, box.width, box.height)
-	c.placeView(view, int(box.x), int(box.y))
+	if !view.mapped || c.model == nil {
+		var box C.struct_wlr_box
+		C.sysc_output_layout_box(c.layout, output, &box)
+		C.wlr_xdg_toplevel_set_size(toplevel, box.width, box.height)
+		c.placeView(view, int(box.x), int(box.y))
+	}
 	if view.mapped && c.model != nil {
 		c.applyWorkspaceModel()
 		// Moving the focused window can move model focus to the requested
@@ -497,6 +503,12 @@ func (c *Compositor) layoutBox() rect {
 func (c *Compositor) syncNativeMaximized(view *toplevelView, maximized bool) {
 	if bool(view.toplevel.scheduled.maximized) != maximized {
 		C.wlr_xdg_toplevel_set_maximized(view.toplevel, C.bool(maximized))
+	}
+}
+
+func (c *Compositor) syncNativeFullscreen(view *toplevelView, fullscreen bool) {
+	if bool(view.toplevel.scheduled.fullscreen) != fullscreen {
+		C.wlr_xdg_toplevel_set_fullscreen(view.toplevel, C.bool(fullscreen))
 	}
 }
 

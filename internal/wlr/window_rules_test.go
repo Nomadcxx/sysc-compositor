@@ -588,7 +588,8 @@ func TestWindowRuleOpacityTracksUrgencyAndFullscreen(t *testing.T) {
 		if !assertOpacity(target, normalOpacity, "urgent rule removal") {
 			return
 		}
-		if !c.SetFullscreen(target.id, true) {
+		// A fullscreen column is only in view while it has the focus.
+		if !c.FocusWindow(target.id) || !c.SetFullscreen(target.id, true) {
 			t.Error("SetFullscreen(true) failed")
 			c.Terminate()
 			return
@@ -768,7 +769,7 @@ func TestWindowRuleOpacityChangesRenderedPixels(t *testing.T) {
 		assertPixel("urgent rule removal", readWindowPixel(), blend(foreground, background, normalOpacity))
 
 		onCompositor(t, c, func() {
-			if !c.SetFullscreen(view.id, true) {
+			if !c.FocusWindow(view.id) || !c.SetFullscreen(view.id, true) {
 				t.Error("SetFullscreen(true) failed")
 			}
 		})
@@ -777,6 +778,12 @@ func TestWindowRuleOpacityChangesRenderedPixels(t *testing.T) {
 		onCompositor(t, c, func() {
 			if !c.SetFullscreen(view.id, false) {
 				t.Error("SetFullscreen(false) failed")
+			}
+			// A focus ring would show through the window.
+			for _, candidate := range c.views {
+				if candidate != view {
+					c.FocusWindow(candidate.id)
+				}
 			}
 		})
 		assertPixel("fullscreen exit opacity", readWindowPixel(), blend(foreground, background, normalOpacity))

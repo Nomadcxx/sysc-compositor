@@ -269,13 +269,20 @@ type toplevelView struct {
 	overviewSurfaces        map[unsafe.Pointer]*overviewSurfaceListeners
 	mapped                  bool
 	fullscreen              bool
-	lastFullscreen          bool
-	lastGeometry            rect
-	rulesApplied            bool
-	id                      uint64
-	touched                 uint64
-	focusTimestamp          time.Duration
-	hasFocusTimestamp       bool
+	// coversOutput: its fullscreen column has the focus of the active workspace.
+	coversOutput bool
+	// offOutput: a tiled window scrolled wholly past the edge of its output,
+	// which is not drawn. See viewOffOutput.
+	offOutput bool
+	// tile is the size of its place in the layout.
+	tile              image.Point
+	lastFullscreen    bool
+	lastGeometry      rect
+	rulesApplied      bool
+	id                uint64
+	touched           uint64
+	focusTimestamp    time.Duration
+	hasFocusTimestamp bool
 }
 
 type pointerGeometry struct {

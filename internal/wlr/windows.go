@@ -78,11 +78,6 @@ func (c *Compositor) Windows() []WindowInfo {
 			if width <= 0 || height <= 0 {
 				width, height = int(g.width), int(g.height)
 			}
-			if target.Fullscreen {
-				if bounds, ok := c.outputLayoutBounds(target.Output); ok {
-					x, y, width, height = bounds.X, bounds.Y, bounds.Width, bounds.Height
-				}
-			}
 		}
 		pid := int(C.sysc_surface_pid(v.toplevel.base.surface))
 		if c.surfaceCredentialsUnknown(v.toplevel.base.surface) {

@@ -257,14 +257,44 @@ func (c *Compositor) setViewScenePosition(view *toplevelView, x, y int) {
 	if view.resizeSnapshot != nil {
 		sceneFXTreeSetPosition(view.resizeSnapshot, x, y)
 	}
+	if view.presentationVisible && c.viewOffOutput(view) != view.offOutput {
+		c.setViewSceneEnabled(view, true)
+	}
 	c.syncViewDecorations(view)
 	c.syncAnimationShaderPosition(view)
+}
+
+// viewOffOutput reports a tiled window that lies wholly outside its output. The
+// scene is one plane for all outputs, so it would be drawn on the one there.
+// ponytail: a window that is partly in view still is (sysc-2493); that needs a
+// clip for each output in the scene.
+func (c *Compositor) viewOffOutput(view *toplevelView) bool {
+	if view.floating || view == c.grabView || !view.mapped {
+		return false
+	}
+	area, ok := c.outputLayoutBounds(view.outputName)
+	if !ok {
+		return false
+	}
+	x, y := view.treePosition()
+	geometry := view.geometry()
+	width, height := geometry.w, geometry.h
+	// A client that has not shrunk to its tile yet is centred on it.
+	if view.tile.X > 0 && view.tile.X < width {
+		x, width = x+(width-view.tile.X)/2, view.tile.X
+	}
+	if view.tile.Y > 0 && view.tile.Y < height {
+		y, height = y+(height-view.tile.Y)/2, view.tile.Y
+	}
+	return x+width <= area.X || x >= area.X+area.Width || y+height <= area.Y || y >= area.Y+area.Height
 }
 
 func (c *Compositor) setViewSceneEnabled(view *toplevelView, enabled bool) {
 	if view == nil || view.tree == nil {
 		return
 	}
+	view.offOutput = c.viewOffOutput(view)
+	enabled = enabled && !view.offOutput
 	if view.resizeSnapshot != nil {
 		sceneFXSetNodeEnabled(view.resizeSnapshot, enabled)
 	}
@@ -392,7 +422,7 @@ func (c *Compositor) cancelResizeAnimation(view *toplevelView) {
 	}
 	view.resizeTargetWidth, view.resizeTargetHeight = 0, 0
 	if view.tree != nil {
-		sceneFXSetNodeEnabled(view.sceneNode(), view.presentationVisible)
+		sceneFXSetNodeEnabled(view.sceneNode(), view.presentationVisible && !view.offOutput)
 		c.syncViewOpacity(view)
 	}
 }
@@ -474,6 +504,6 @@ func (c *Compositor) finishResizeIfSettled(view *toplevelView) {
 	sceneFXNodeDestroy(view.resizeSnapshot)
 	view.resizeSnapshot = nil
 	view.resizeTargetWidth, view.resizeTargetHeight = 0, 0
-	sceneFXSetNodeEnabled(view.sceneNode(), view.presentationVisible)
+	sceneFXSetNodeEnabled(view.sceneNode(), view.presentationVisible && !view.offOutput)
 	c.syncViewOpacity(view)
 }

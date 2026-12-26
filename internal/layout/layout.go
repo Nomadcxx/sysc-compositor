@@ -125,7 +125,9 @@ type Placement struct {
 	Active, Visible bool
 	Floating        bool
 	// Maximized is a window maximized to the edges, which has no border.
-	Maximized           bool
+	Maximized bool
+	// Fullscreen is a window that covers the whole output.
+	Fullscreen          bool
 	Display             ColumnDisplay
 	X, Y, Width, Height int
 }
@@ -166,8 +168,11 @@ func (w *Workspace) SetWindowFloating(id uint64, floating bool, bounds Bounds) b
 		if !ok {
 			return false
 		}
-		placement := w.placementAt(columnIndex, tileIndex)
 		column := &w.columns[columnIndex]
+		fullscreen := column.fullscreen
+		column.fullscreen = false
+		placement := w.placementAt(columnIndex, tileIndex)
+		column.fullscreen = fullscreen
 		tile := column.tiles[tileIndex]
 		wasFocused := w.focusedFloat == 0 && w.focused == columnIndex && column.active == tileIndex
 		if tile.hasFloatingBounds {
@@ -204,6 +209,7 @@ func (w *Workspace) SetWindowFloating(id uint64, floating bool, bounds Bounds) b
 	w.floating = append(w.floating[:floatIndex], w.floating[floatIndex+1:]...)
 	columnIndex := min(f.column, len(w.columns))
 	if f.restoreTileGroup && columnIndex < len(w.columns) {
+		w.endFullForStack(columnIndex)
 		column := &w.columns[columnIndex]
 		tileIndex := min(f.tileIndex, len(column.tiles))
 		column.tiles = append(column.tiles, tileState{})
@@ -404,8 +410,11 @@ type columnState struct {
 	width   columnWidth
 	// fullWidth makes the column take the whole working width.
 	fullWidth bool
-	// maximized uses the parent usable area, ignoring struts and gaps.
-	maximized bool
+	// maximized uses the parent usable area, ignoring struts and gaps, and
+	// fullscreen the whole output. A column that is fullscreen keeps its
+	// maximized state for afterwards. Only a tabbed column can be either with
+	// more than one window in it.
+	maximized, fullscreen bool
 	// presetWidth remembers the preset column width in use.
 	presetWidth    bool
 	presetWidthIdx int
@@ -422,20 +431,21 @@ type floatingState struct {
 // Workspace is one horizontal strip of columns. A column can contain multiple
 // windows; focus is a column and an active window within that column.
 type Workspace struct {
-	bounds          Bounds
-	maximizedBounds Bounds
-	columnWidth     int
-	gap             int
-	columns         []columnState
-	floating        []floatingState
-	focused         int
-	focusedFloat    uint64
-	activeFloat     uint64
-	viewOffset      int
+	bounds           Bounds
+	maximizedBounds  Bounds
+	fullscreenBounds Bounds
+	columnWidth      int
+	gap              int
+	columns          []columnState
+	floating         []floatingState
+	focused          int
+	focusedFloat     uint64
+	activeFloat      uint64
+	viewOffset       int
 	// returnView is set while the focused column was opened from the one on its
 	// left: removing it goes back there, Niri's activate_prev_column_on_removal.
 	// restoreView is the view to go back to when the focused column stops being
-	// maximized. The two are offsets from the start of the column they return to.
+	// maximized or fullscreen. The two are offsets from the start of the column they return to.
 	returnView, restoreView *int
 	presetColumnWidths      []PresetSize
 	presetWindowHeights     []PresetSize
@@ -480,7 +490,7 @@ func (w *Workspace) centeringFocusedColumn() bool {
 
 // NewWorkspace creates an empty workspace with fixed column width and gap.
 func NewWorkspace(bounds Bounds, columnWidth, gap int) *Workspace {
-	w := &Workspace{focused: -1, maximizedBounds: bounds}
+	w := &Workspace{focused: -1}
 	w.SetGeometry(bounds, columnWidth, gap)
 	return w
 }
@@ -506,7 +516,7 @@ func (w *Workspace) SetGeometry(bounds Bounds, columnWidth, gap int) {
 		}
 	}
 	w.bounds = bounds
-	w.maximizedBounds = bounds
+	w.maximizedBounds, w.fullscreenBounds = bounds, bounds
 	w.columnWidth = columnWidth
 	w.gap = gap
 	w.revealFocused()
@@ -607,6 +617,15 @@ func (w *Workspace) focusedColumnStart() int {
 	return w.columnStart(w.focused)
 }
 
+// columnFor is a column of w for a window taken out of source: it keeps the
+// width, and the maximized and fullscreen states.
+func (w *Workspace) columnFor(tile tileState, source columnState) columnState {
+	return columnState{
+		tiles: []tileState{tile}, display: w.defaultDisplay, width: source.width,
+		maximized: source.maximized, fullscreen: source.fullscreen,
+	}
+}
+
 // RemoveWindow removes a mapped window, keeping its column while other windows remain.
 func (w *Workspace) RemoveWindow(id uint64) {
 	if index := w.floatingIndexOf(id); index >= 0 {
@@ -668,15 +687,14 @@ func (w *Workspace) MoveWindowTo(target *Workspace, id uint64) bool {
 		return false
 	}
 	window := w.columns[column].tiles[tile]
-	width := w.columns[column].width
+	moved := target.columnFor(window, w.columns[column])
 	w.RemoveWindow(id)
 	target.AddWindow(id)
-	newColumn, newTile, ok := target.locationOf(id)
+	newColumn, _, ok := target.locationOf(id)
 	if !ok {
 		return false
 	}
-	target.columns[newColumn].tiles[newTile] = window
-	target.columns[newColumn].width = width
+	target.columns[newColumn] = moved
 	target.revealFocused()
 	return true
 }
@@ -791,7 +809,7 @@ func (w *Workspace) MoveWindowToPosition(target *Workspace, id uint64, position 
 		return false
 	}
 	tile := w.columns[sourceColumn].tiles[sourceTile]
-	width := w.columns[sourceColumn].width
+	moved := target.columnFor(tile, w.columns[sourceColumn])
 	if target == w {
 		w.RemoveWindow(id)
 		if sourceColumn < position.Column {
@@ -804,6 +822,7 @@ func (w *Workspace) MoveWindowToPosition(target *Workspace, id uint64, position 
 	}
 	if position.InColumn && len(target.columns) > 0 {
 		column := min(max(position.Column, 0), len(target.columns)-1)
+		target.endFullForStack(column)
 		state := &target.columns[column]
 		tileIndex := min(max(position.Tile, 0), len(state.tiles))
 		state.tiles = append(state.tiles, tileState{})
@@ -816,8 +835,7 @@ func (w *Workspace) MoveWindowToPosition(target *Workspace, id uint64, position 
 		return true
 	}
 	index := min(max(position.Column, 0), len(target.columns))
-	column := columnState{tiles: []tileState{tile}, display: target.defaultDisplay, width: width}
-	target.insertColumn(index, column, true)
+	target.insertColumn(index, moved, true)
 	target.focusedFloat = 0
 	target.revealFocused()
 	return true
@@ -1130,11 +1148,12 @@ func (w *Workspace) ConsumeWindowIntoColumn() bool {
 	if source.active > 0 {
 		source.active--
 	}
-	target := &w.columns[w.focused]
-	target.tiles = append(target.tiles, tile)
 	if len(source.tiles) == 0 {
 		w.columns = append(w.columns[:w.focused+1], w.columns[w.focused+2:]...)
 	}
+	w.endFullForStack(w.focused)
+	target := &w.columns[w.focused]
+	target.tiles = append(target.tiles, tile)
 	w.revealFocused()
 	return true
 }
@@ -1146,7 +1165,6 @@ func (w *Workspace) ExpelWindowFromColumn() bool {
 		return false
 	}
 	source := &w.columns[w.focused]
-	width := source.width
 	if len(source.tiles) < 2 {
 		return false
 	}
@@ -1159,7 +1177,7 @@ func (w *Workspace) ExpelWindowFromColumn() bool {
 	idx := w.focused + 1
 	w.columns = append(w.columns, columnState{})
 	copy(w.columns[idx+1:], w.columns[idx:])
-	w.columns[idx] = columnState{tiles: []tileState{tile}, display: w.defaultDisplay, width: width}
+	w.columns[idx] = w.columnFor(tile, w.columns[w.focused])
 	w.revealFocused()
 	return true
 }
@@ -1197,7 +1215,7 @@ func (w *Workspace) consumeOrExpelWindow(id *uint64, direction int) bool {
 	column := &w.columns[columnIndex]
 	wasActive := w.focused == columnIndex && w.focusedFloat == 0 && column.active == tileIndex
 	tile := column.tiles[tileIndex]
-	width := column.width
+	expelled := w.columnFor(tile, *column)
 
 	if len(column.tiles) == 1 {
 		if direction < 0 && columnIndex == 0 || direction > 0 && columnIndex+1 == len(w.columns) {
@@ -1214,6 +1232,7 @@ func (w *Workspace) consumeOrExpelWindow(id *uint64, direction int) bool {
 		if direction < 0 {
 			targetIndex--
 		}
+		w.endFullForStack(targetIndex)
 		target := &w.columns[targetIndex]
 		target.tiles = append(target.tiles, tile)
 		if wasActive {
@@ -1230,7 +1249,7 @@ func (w *Workspace) consumeOrExpelWindow(id *uint64, direction int) bool {
 	if direction > 0 {
 		insertAt++
 	}
-	w.insertColumn(insertAt, columnState{tiles: []tileState{tile}, display: w.defaultDisplay, width: width}, wasActive)
+	w.insertColumn(insertAt, expelled, wasActive)
 	if wasActive {
 		w.focusedFloat = 0
 	}
@@ -1243,13 +1262,11 @@ func (w *Workspace) ToggleColumnTabbedDisplay() bool {
 	if w.focused < 0 || w.focused >= len(w.columns) {
 		return false
 	}
-	column := &w.columns[w.focused]
-	if column.display == ColumnDisplayTabbed {
-		column.display = ColumnDisplayNormal
-	} else {
-		column.display = ColumnDisplayTabbed
+	display := ColumnDisplayTabbed
+	if w.columns[w.focused].display == ColumnDisplayTabbed {
+		display = ColumnDisplayNormal
 	}
-	return true
+	return w.SetColumnDisplay(display)
 }
 
 // SetColumnDisplay sets the focused column's display mode.
@@ -1257,7 +1274,12 @@ func (w *Workspace) SetColumnDisplay(display ColumnDisplay) bool {
 	if w.focused < 0 || w.focused >= len(w.columns) || display > ColumnDisplayTabbed {
 		return false
 	}
-	w.columns[w.focused].display = display
+	column := &w.columns[w.focused]
+	column.display = display
+	if len(column.tiles) > 1 {
+		w.endFullForStack(w.focused)
+		w.revealFocused()
+	}
 	return true
 }
 
@@ -1536,7 +1558,7 @@ func (w *Workspace) Placement(id uint64) (Placement, bool) {
 	if index := w.floatingIndexOf(id); index >= 0 {
 		floating := w.floating[index]
 		return Placement{
-			ID: id, Active: w.focusedFloat == id, Visible: true, Floating: true,
+			ID: id, Active: w.focusedFloat == id, Visible: w.floatingVisible(), Floating: true,
 			X: floating.bounds.X, Y: floating.bounds.Y,
 			Width: floating.bounds.Width, Height: floating.bounds.Height,
 		}, true
@@ -1559,11 +1581,18 @@ func (w *Workspace) Placements() []Placement {
 	for _, floating := range w.floating {
 		placements = append(placements, Placement{
 			ID: floating.tile.id, Active: w.focusedFloat == floating.tile.id,
-			Visible: true, Floating: true, X: floating.bounds.X, Y: floating.bounds.Y,
+			Visible: w.floatingVisible(), Floating: true, X: floating.bounds.X, Y: floating.bounds.Y,
 			Width: floating.bounds.Width, Height: floating.bounds.Height,
 		})
 	}
 	return placements
+}
+
+// floatingVisible hides the floating windows behind a focused fullscreen
+// column, Niri's is_floating_visible.
+func (w *Workspace) floatingVisible() bool {
+	_, fullscreen := w.FocusedFullscreen()
+	return w.focusedFloat != 0 || !fullscreen
 }
 
 func (w *Workspace) placementAt(columnIndex, tileIndex int) Placement {
@@ -1571,18 +1600,18 @@ func (w *Workspace) placementAt(columnIndex, tileIndex int) Placement {
 	tile := column.tiles[tileIndex]
 	placement := Placement{
 		ID: tile.id, Column: uint32(columnIndex), Tile: uint32(tileIndex),
-		Active:    tileIndex == column.active,
-		Visible:   column.display != ColumnDisplayTabbed || tileIndex == column.active,
-		Maximized: column.maximized,
-		Display:   column.display,
-		X:         w.bounds.X + w.columnStart(columnIndex) - w.viewOffset,
-		Y:         w.tileBaseY(columnIndex, tileIndex) + tile.yOffset,
-		Width:     w.columnWidthAt(columnIndex),
-		Height:    w.windowHeightAt(columnIndex, tileIndex),
+		Active:     tileIndex == column.active,
+		Visible:    column.display != ColumnDisplayTabbed || tileIndex == column.active,
+		Maximized:  column.maximized,
+		Fullscreen: column.fullscreen,
+		Display:    column.display,
+		X:          w.bounds.X + w.columnStart(columnIndex) - w.viewOffset,
+		Y:          w.tileBaseY(columnIndex, tileIndex) + tile.yOffset,
+		Width:      w.columnWidthAt(columnIndex),
+		Height:     w.windowHeightAt(columnIndex, tileIndex),
 	}
-	if column.maximized {
-		placement.Y = w.maximizedBounds.Y
-		placement.Width, placement.Height = w.maximizedBounds.Width, w.maximizedBounds.Height
+	if area, full := w.fullArea(columnIndex); full {
+		placement.Y, placement.Width, placement.Height = area.Y, area.Width, area.Height
 		return placement
 	}
 	// A tabbed column's tiles give up the tab indicator's room, Niri's
@@ -1662,8 +1691,8 @@ func (w *Workspace) revealFocusedFrom(previous int) {
 		w.viewOffset = 0
 		return
 	}
-	if w.columns[w.focused].maximized {
-		w.viewOffset = w.columnStart(w.focused) + w.bounds.X - w.maximizedBounds.X
+	if area, full := w.fullArea(w.focused); full {
+		w.viewOffset = w.columnStart(w.focused) + w.bounds.X - area.X
 		return
 	}
 	if w.centeringFocusedColumn() ||
@@ -1731,8 +1760,8 @@ func (w *Workspace) columnStart(index int) int {
 
 func (w *Workspace) columnWidthAt(index int) int {
 	column := w.columns[index]
-	if column.maximized {
-		return w.maximizedBounds.Width
+	if area, full := w.fullArea(index); full {
+		return area.Width
 	}
 	if column.fullWidth {
 		// Niri keeps a gap on either side of a column that fills the working

@@ -162,6 +162,8 @@ func TestRandomOperationsKeepTheViewConsistent(t *testing.T) {
 			func() { w.ExpelWindowFromColumn() },
 			func() { w.ToggleMaximizeWindowToEdges(pick()) },
 			func() { w.ToggleMaximizeColumn() },
+			func() { w.SetFullscreen(pick(), r.Intn(3) != 0) },
+			func() { w.ToggleColumnTabbedDisplay() },
 			func() { w.SetWindowFloating(pick(), r.Intn(2) == 0, Bounds{}) },
 			func() { w.SettleView(float64(r.Intn(2000)-500), r.Intn(2) == 0) },
 			func() { w.MoveFocusedColumnTo(other) },
@@ -169,6 +171,11 @@ func TestRandomOperationsKeepTheViewConsistent(t *testing.T) {
 		for step := range 60 {
 			op := r.Intn(len(ops))
 			ops[op]()
+			for _, column := range w.columns {
+				if len(column.tiles) > 1 && column.display != ColumnDisplayTabbed && (column.fullscreen || column.maximized) {
+					t.Fatalf("seed %d step %d op %d: a stack is fullscreen or maximized", seed, step, op)
+				}
+			}
 			if len(w.columns) == 0 {
 				if w.focused != -1 || w.returnView != nil || w.restoreView != nil {
 					t.Fatalf("seed %d step %d op %d: an empty strip kept focus %d or a saved view", seed, step, op, w.focused)
@@ -185,8 +192,8 @@ func TestRandomOperationsKeepTheViewConsistent(t *testing.T) {
 			if w.returnView != nil && w.focused == 0 {
 				t.Fatalf("seed %d step %d op %d: the first column has a column to return to", seed, step, op)
 			}
-			if w.restoreView != nil && !column.maximized {
-				t.Fatalf("seed %d step %d op %d: a view to restore without a maximized column", seed, step, op)
+			if w.restoreView != nil && !column.maximized && !column.fullscreen {
+				t.Fatalf("seed %d step %d op %d: a view to restore without a maximized or fullscreen column", seed, step, op)
 			}
 		}
 	}
