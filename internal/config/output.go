@@ -75,6 +75,23 @@ type HDRConfig struct {
 	SDRWhite float64
 }
 
+// NewHDR checks a mode and a brightness of SDR white.
+func NewHDR(mode string, sdrWhite float64) (HDRConfig, error) {
+	if !(sdrWhite >= 80 && sdrWhite <= 1000) {
+		return HDRConfig{}, fmt.Errorf("`sdr-white` must be from 80 to 1000")
+	}
+	for _, m := range []HDRMode{HDROff, HDROn, HDRAuto} {
+		if mode == m.String() {
+			return HDRConfig{Mode: m, SDRWhite: sdrWhite}, nil
+		}
+	}
+	return HDRConfig{}, fmt.Errorf(`invalid mode %q, can be "off", "on" or "auto"`, mode)
+}
+
+func (m HDRMode) String() string {
+	return [...]string{"off", "on", "auto"}[m]
+}
+
 // DefaultSDRWhite is the reference white of HDR video (ITU-R BT.2408).
 const DefaultSDRWhite = 203
 
@@ -432,23 +449,10 @@ func hdrNode(n *document.Node) (HDRConfig, error) {
 		default:
 			return HDRConfig{}, fmt.Errorf("`sdr-white` must be a number")
 		}
-		if !(hdr.SDRWhite >= 80 && hdr.SDRWhite <= 1000) {
-			return HDRConfig{}, fmt.Errorf("`sdr-white` must be from 80 to 1000")
-		}
 	}
 	mode, err := leadingStrings(n, 1, 1)
 	if err != nil {
 		return HDRConfig{}, err
 	}
-	switch mode[0] {
-	case "off":
-		hdr.Mode = HDROff
-	case "on":
-		hdr.Mode = HDROn
-	case "auto":
-		hdr.Mode = HDRAuto
-	default:
-		return HDRConfig{}, fmt.Errorf(`invalid mode %q, can be "off", "on" or "auto"`, mode[0])
-	}
-	return hdr, nil
+	return NewHDR(mode[0], hdr.SDRWhite)
 }

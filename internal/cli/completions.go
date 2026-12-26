@@ -14,7 +14,7 @@ var (
 		"focused-window", "pick-window", "pick-color", "action", "output", "event-stream", "request-error",
 		"overview-state", "casts",
 	}
-	outputActions    = []string{"off", "on", "mode", "custom-mode", "modeline", "scale", "transform", "position", "vrr"}
+	outputActions    = []string{"off", "on", "mode", "custom-mode", "modeline", "scale", "transform", "position", "vrr", "hdr"}
 	completionShells = []string{"bash", "fish", "zsh"}
 )
 

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Nomadcxx/sysc-compositor/internal/config"
 	"github.com/Nomadcxx/sysc-compositor/internal/ipc"
 	"github.com/Nomadcxx/sysc-compositor/internal/wlr"
 	"github.com/Nomadcxx/sysc-compositor/internal/wm"
@@ -234,11 +235,18 @@ func toNiriOutput(output wlr.OutputSnapshot) ipc.Output {
 			Scale: output.Logical.Scale, Transform: niriTransform(output.Logical.Transform),
 		}
 	}
+	// "auto" joins the modes once something switches HDR by itself.
+	hdr := &ipc.OutputHDR{Supported: output.HDR.Supported, Enabled: output.HDR.Enabled,
+		Mode: output.HDR.Mode.String(), Modes: []string{config.HDROff.String(), config.HDROn.String()},
+		SDRWhite: output.HDR.SDRWhite}
+	if output.HDR.Note != "" {
+		hdr.Note = &output.HDR.Note
+	}
 	return ipc.Output{
 		Name: output.Name, Make: output.Make, Model: output.Model,
 		Serial: output.Serial, PhysicalSize: output.PhysicalSize,
 		Modes: modes, CurrentMode: output.CurrentMode, IsCustomMode: output.IsCustomMode,
-		VrrSupported: output.VRRSupported, VrrEnabled: output.VRREnabled, Logical: logical,
+		VrrSupported: output.VRRSupported, VrrEnabled: output.VRREnabled, Logical: logical, HDR: hdr,
 	}
 }
 

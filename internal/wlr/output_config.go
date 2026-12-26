@@ -366,7 +366,7 @@ func (c *Compositor) applyOutputConfigsMode(changed map[unsafe.Pointer]bool) err
 		c.publishOutputConfiguration()
 		c.refreshState()
 	}()
-	c.vrrRequested, c.hdrRequested, c.hdrBlocked = nil, nil, nil
+	c.vrrRequested, c.hdrRequested, c.hdrBlocked, c.hdrNotes = nil, nil, nil, nil
 	outputs := make([]unsafe.Pointer, 0, len(c.backendOutputs))
 	for pointer := range c.backendOutputs {
 		if changed == nil || changed[pointer] {

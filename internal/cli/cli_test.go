@@ -335,6 +335,8 @@ func TestParseOutputMatchesNiriWire(t *testing.T) {
 		{[]string{"output", "DP-1", "position", "auto"}, `{"Position":{"position":"Automatic"}}`},
 		{[]string{"output", "DP-1", "position", "set", "10", "-20"}, `{"Position":{"position":{"Specific":{"x":10,"y":-20}}}}`},
 		{[]string{"output", "DP-1", "vrr", "on", "--on-demand"}, `{"Vrr":{"vrr":{"vrr":true,"on_demand":true}}}`},
+		{[]string{"output", "DP-1", "hdr", "on"}, `{"Hdr":{"mode":"on"}}`},
+		{[]string{"output", "DP-1", "hdr", "auto", "--sdr-white", "250"}, `{"Hdr":{"mode":"auto","sdr_white":250}}`},
 		{[]string{"output", "DP-1", "vrr", "y"}, `{"Vrr":{"vrr":{"vrr":true,"on_demand":false}}}`},
 		{[]string{"output", "DP-1", "vrr", "N"}, `{"Vrr":{"vrr":{"vrr":false,"on_demand":false}}}`},
 		{[]string{"output", "DP-1", "vrr", "T"}, `{"Vrr":{"vrr":{"vrr":true,"on_demand":false}}}`},

@@ -215,6 +215,19 @@ description. The headless backend refuses image descriptions, so the choice is t
 - [ ] `hdr "on"` works live on DP-3: the desktop looks as before, `HDR_OUTPUT_METADATA` is set and VRR
   stays on. This is the first point at which the owner can see it.
 
+### Task 7a: HDR over IPC, for sysc-shell's settings (sysc-2494)
+
+- `Outputs` gains `hdr` for each output: `supported`, `enabled` (what is sent now), `mode` (the setting
+  in force), `modes`, `sdr_white` and `note` (why it is not HDR). niri-ipc clients ignore it.
+- `{"Output":{"output":"DP-3","action":{"Hdr":{"mode":"on","sdr_white":203}}}}` changes it until the
+  config is loaded again, as niri's output actions do. `sdr_white` is optional. The reply comes after
+  the switch was tried; a driver's refusal is in `enabled` and `note`, not an error.
+- `sysc-compositor msg output DP-3 hdr on --sdr-white 203`.
+- `modes` lists `auto` once Task 8 is in.
+- Night light: while an output is in HDR the fork (`bc7231c`) keeps the gamma table off the hardware and
+  applies what it does to white, for each channel, before the conversion to PQ. That is exact for
+  straight ramps and an approximation for calibration curves.
+
 ### Task 8: tell games, and switch for them
 
 **Files:** create `internal/wlr/color_management.go`, `internal/wlr/color_management_test.go`; modify
