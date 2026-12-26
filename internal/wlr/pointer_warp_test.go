@@ -91,6 +91,17 @@ func TestPointerHidesWhenInactive(t *testing.T) {
 	}
 }
 
+// TestPointerHidesAfterASlowStart: the time to hiding can run out before the
+// compositor has finished starting.
+func TestPointerHidesAfterASlowStart(t *testing.T) {
+	after := time.Millisecond
+	c := newNestedWith(t, Options{HideCursorAfterInactive: &after})
+	runFrames(t, c)
+	if !c.pointerHiding.hidden {
+		t.Error("an unused pointer never hides")
+	}
+}
+
 func TestFocusFollowsMouseAcrossOutputs(t *testing.T) {
 	c := newNestedWith(t, Options{FocusFollowsMouse: &config.FocusFollowsMouse{}})
 	headless, err := addHeadlessTestOutput(c, 800, 600)

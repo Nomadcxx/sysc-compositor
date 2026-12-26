@@ -571,7 +571,6 @@ func NewWith(opts Options) (*Compositor, error) {
 	c.disablePowerKeyHandling = opts.DisablePowerKeyHandling
 	c.trackLayoutWindow = opts.TrackLayoutWindow
 	c.focusFollowsMouse, c.warpMouseToFocus = opts.FocusFollowsMouse, opts.WarpMouseToFocus
-	c.configurePointerHiding(opts.HideCursorWhenTyping, opts.HideCursorAfterInactive)
 	c.blurConfig = opts.Blur
 	c.screenshotPattern = opts.ScreenshotPath
 	c.hotkeyOverlay.open = opts.ShowHotkeyOverlayAtStartup
@@ -806,6 +805,8 @@ func NewWith(opts Options) (*Compositor, error) {
 	if err := c.startPost(); err != nil {
 		return nil, err
 	}
+	// Its timer posts, so it starts after the queue.
+	c.configurePointerHiding(opts.HideCursorWhenTyping, opts.HideCursorAfterInactive)
 	if err := c.initializeDebug(); err != nil {
 		return nil, err
 	}
