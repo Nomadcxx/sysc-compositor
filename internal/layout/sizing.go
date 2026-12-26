@@ -151,6 +151,26 @@ func (w *Workspace) IsMaximized(id uint64) bool {
 	return ok && w.columns[column].maximized
 }
 
+// setColumnMaximized changes a column's maximized state. The focused column
+// gets the view it had before when it stops being maximized.
+func (w *Workspace) setColumnMaximized(index int, maximized bool) {
+	column := &w.columns[index]
+	if column.maximized == maximized {
+		return
+	}
+	column.maximized = maximized
+	if index != w.focused {
+		return
+	}
+	start := w.columnStart(index)
+	if maximized {
+		w.restoreView = new(w.viewOffset - start)
+	} else if w.restoreView != nil {
+		w.viewOffset = start + *w.restoreView
+		w.restoreView = nil
+	}
+}
+
 // SetMaximized follows Niri's idempotent set/unset policy. A normal column
 // gives the target its own column; a tabbed column maximizes as a group.
 func (w *Workspace) SetMaximized(id uint64, maximize bool) bool {
@@ -173,8 +193,8 @@ func (w *Workspace) SetMaximized(id uint64, maximize bool) bool {
 		w.ConsumeOrExpelWindowRight(&id)
 		columnIndex, tileIndex, _ = w.windowTile(id)
 	}
+	w.setColumnMaximized(columnIndex, maximize)
 	column := &w.columns[columnIndex]
-	column.maximized = maximize
 	if maximize {
 		column.tiles[tileIndex].restoreToFloating = restoreFloating
 	} else if column.tiles[tileIndex].restoreToFloating {
@@ -273,7 +293,7 @@ func (w *Workspace) SetWindowWidth(id uint64, change SizeChange) bool {
 	}
 	column.fullWidth = false
 	column.presetWidth = false
-	column.maximized = false
+	w.setColumnMaximized(columnIndex, false)
 	w.revealFocused()
 	return true
 }
@@ -322,7 +342,7 @@ func (w *Workspace) SwitchPresetWindowWidth(id uint64, backwards bool) bool {
 	if target == w.columnWidth {
 		column.width = 0
 	}
-	column.maximized = false
+	w.setColumnMaximized(columnIndex, false)
 	w.revealFocused()
 	return true
 }
@@ -339,8 +359,8 @@ func (w *Workspace) ToggleMaximizeColumn() bool {
 	}
 	column := &w.columns[w.focused]
 	if column.maximized {
-		column.maximized = false
 		column.fullWidth = false
+		w.setColumnMaximized(w.focused, false)
 	} else {
 		column.fullWidth = !column.fullWidth
 		if column.fullWidth {
@@ -493,7 +513,7 @@ func (w *Workspace) SetWindowHeight(id uint64, change SizeChange) bool {
 	// automatic height, so that the other windows of the column keep their
 	// own share of the space.
 	tile.height = target
-	column.maximized = false
+	w.setColumnMaximized(columnIndex, false)
 	tile.presetHeight = false
 	return true
 }
@@ -508,7 +528,7 @@ func (w *Workspace) ResetWindowHeight(id uint64) bool {
 	column := &w.columns[columnIndex]
 	tile := &column.tiles[tileIndex]
 	tile.height = 0
-	column.maximized = false
+	w.setColumnMaximized(columnIndex, false)
 	tile.presetHeight = false
 	return true
 }
@@ -546,7 +566,7 @@ func (w *Workspace) SwitchPresetWindowHeight(id uint64, backwards bool) bool {
 	}
 	tile.presetHeight = true
 	tile.presetHeightIdx = next
-	column.maximized = false
+	w.setColumnMaximized(columnIndex, false)
 	target := w.presetPixels(presets[next], w.bounds.Height)
 	tile.height = target
 	return true

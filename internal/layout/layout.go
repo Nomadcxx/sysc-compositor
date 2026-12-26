@@ -1,7 +1,10 @@
 // Package layout holds compositor-independent column order and viewport geometry.
 package layout
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // Bounds describes one workspace's visible output area in layout coordinates.
 type Bounds struct {
@@ -167,7 +170,6 @@ func (w *Workspace) SetWindowFloating(id uint64, floating bool, bounds Bounds) b
 		column := &w.columns[columnIndex]
 		tile := column.tiles[tileIndex]
 		wasFocused := w.focusedFloat == 0 && w.focused == columnIndex && column.active == tileIndex
-		start := w.focusedColumnStart()
 		if tile.hasFloatingBounds {
 			bounds = tile.floatingBounds
 		} else if bounds.Width <= 0 || bounds.Height <= 0 {
@@ -187,18 +189,7 @@ func (w *Workspace) SetWindowFloating(id uint64, floating bool, bounds Bounds) b
 			column.active--
 		}
 		if len(column.tiles) == 0 {
-			w.columns = append(w.columns[:columnIndex], w.columns[columnIndex+1:]...)
-			if columnIndex < w.focused {
-				w.focused--
-				// The focused column keeps its place on screen.
-				w.viewOffset += w.focusedColumnStart() - start
-			} else if columnIndex == w.focused {
-				if len(w.columns) == 0 {
-					w.focused = -1
-				} else if w.focused == len(w.columns) {
-					w.focused--
-				}
-			}
+			w.removeColumn(columnIndex)
 		}
 		w.floating = append(w.floating, f)
 		w.raiseDialogsOf(id)
@@ -222,16 +213,12 @@ func (w *Workspace) SetWindowFloating(id uint64, floating bool, bounds Bounds) b
 			column.active++
 		}
 	} else {
-		w.columns = append(w.columns, columnState{})
-		copy(w.columns[columnIndex+1:], w.columns[columnIndex:])
-		w.columns[columnIndex] = columnState{tiles: []tileState{f.tile}, display: w.defaultDisplay, width: f.columnWidth}
-		if w.focused >= columnIndex {
-			w.focused++
-		}
+		w.insertColumn(columnIndex, columnState{tiles: []tileState{f.tile}, display: w.defaultDisplay, width: f.columnWidth},
+			w.focusedFloat == id)
 	}
 	if w.focusedFloat == id {
 		w.focusedFloat = 0
-		w.focused = columnIndex
+		w.activateColumn(columnIndex)
 		if w.activeFloat == id {
 			w.activeFloat = 0
 		}
@@ -426,20 +413,25 @@ type floatingState struct {
 // Workspace is one horizontal strip of columns. A column can contain multiple
 // windows; focus is a column and an active window within that column.
 type Workspace struct {
-	bounds              Bounds
-	maximizedBounds     Bounds
-	columnWidth         int
-	gap                 int
-	columns             []columnState
-	floating            []floatingState
-	focused             int
-	focusedFloat        uint64
-	activeFloat         uint64
-	viewOffset          int
-	presetColumnWidths  []PresetSize
-	presetWindowHeights []PresetSize
-	defaultDisplay      ColumnDisplay
-	centerFocusedColumn CenterFocusedColumn
+	bounds          Bounds
+	maximizedBounds Bounds
+	columnWidth     int
+	gap             int
+	columns         []columnState
+	floating        []floatingState
+	focused         int
+	focusedFloat    uint64
+	activeFloat     uint64
+	viewOffset      int
+	// returnView is set while the focused column was opened from the one on its
+	// left: removing it goes back there, Niri's activate_prev_column_on_removal.
+	// restoreView is the view to go back to when the focused column stops being
+	// maximized. The two are offsets from the start of the column they return to.
+	returnView, restoreView *int
+	presetColumnWidths      []PresetSize
+	presetWindowHeights     []PresetSize
+	defaultDisplay          ColumnDisplay
+	centerFocusedColumn     CenterFocusedColumn
 	// alwaysCenterSingleColumn centers a lone column whatever
 	// centerFocusedColumn says, Niri's always-center-single-column.
 	alwaysCenterSingleColumn bool
@@ -520,10 +512,7 @@ func (w *Workspace) AddWindow(id uint64) {
 	if w.focused >= 0 {
 		idx = w.focused + 1
 	}
-	w.columns = append(w.columns, columnState{})
-	copy(w.columns[idx+1:], w.columns[idx:])
-	w.columns[idx] = columnState{tiles: []tileState{{id: id}}, display: w.defaultDisplay}
-	w.focused = idx
+	w.insertColumn(idx, columnState{tiles: []tileState{{id: id}}, display: w.defaultDisplay}, true)
 	w.focusedFloat = 0
 	w.revealFocused()
 }
@@ -539,20 +528,66 @@ func (w *Workspace) AddWindowNextTo(id, nextTo uint64, focus bool) {
 	if column, _, ok := w.locationOf(nextTo); ok {
 		idx = column + 1
 	}
+	w.insertColumn(idx, columnState{tiles: []tileState{{id: id}}, display: w.defaultDisplay}, focus)
+	if focus {
+		w.focusedFloat = 0
+	}
+	w.revealFocused()
+}
+
+// activateColumn focuses a column. A view saved for the one that had the focus
+// is of no use after that.
+func (w *Workspace) activateColumn(index int) {
+	if index != w.focused {
+		w.returnView, w.restoreView = nil, nil
+	}
+	w.focused = index
+}
+
+// insertColumn puts a column at index and focuses it when asked to. The column
+// that had the focus keeps its place on screen.
+func (w *Workspace) insertColumn(index int, column columnState, activate bool) {
 	start := w.focusedColumnStart()
-	w.columns = append(w.columns, columnState{})
-	copy(w.columns[idx+1:], w.columns[idx:])
-	w.columns[idx] = columnState{tiles: []tileState{{id: id}}, display: w.defaultDisplay}
-	switch {
-	case focus:
-		w.focused, w.focusedFloat = idx, 0
-	case w.focused < 0:
-		w.focused = idx
-	case idx <= w.focused:
+	var returnView *int
+	if w.focused >= 0 && index == w.focused+1 {
+		returnView = new(w.viewOffset - start)
+	}
+	w.columns = slices.Insert(w.columns, index, column)
+	if w.focused >= index {
 		w.focused++
 		w.viewOffset += w.focusedColumnStart() - start
 	}
-	w.revealFocused()
+	if activate || w.focused < 0 {
+		w.activateColumn(index)
+		w.returnView = returnView
+	}
+}
+
+// removeColumn takes a column out of the strip. The focused column keeps its
+// place on screen; when it is the one that goes, the focus returns to the column
+// it was opened from, or moves to the next one.
+func (w *Workspace) removeColumn(index int) {
+	start := w.focusedColumnStart()
+	returnView := w.returnView
+	if index <= w.focused {
+		w.returnView = nil
+	}
+	if index == w.focused {
+		w.restoreView = nil
+	}
+	w.columns = slices.Delete(w.columns, index, index+1)
+	switch {
+	case len(w.columns) == 0:
+		w.focused, w.viewOffset = -1, 0
+	case index < w.focused:
+		w.focused--
+		w.viewOffset += w.focusedColumnStart() - start
+	case index == w.focused && returnView != nil && index > 0:
+		w.focused--
+		w.viewOffset = w.focusedColumnStart() + *returnView
+	case w.focused == len(w.columns):
+		w.focused--
+	}
 }
 
 // focusedColumnStart is where the focused column starts in the strip.
@@ -593,17 +628,7 @@ func (w *Workspace) RemoveWindow(id uint64) {
 		w.revealFocused()
 		return
 	}
-	w.columns = append(w.columns[:columnIndex], w.columns[columnIndex+1:]...)
-	if len(w.columns) == 0 {
-		w.focused = -1
-		w.viewOffset = 0
-		return
-	}
-	if columnIndex < w.focused {
-		w.focused--
-	} else if columnIndex == w.focused && w.focused == len(w.columns) {
-		w.focused--
-	}
+	w.removeColumn(columnIndex)
 	w.revealFocused()
 }
 
@@ -776,17 +801,14 @@ func (w *Workspace) MoveWindowToPosition(target *Workspace, id uint64, position 
 		copy(state.tiles[tileIndex+1:], state.tiles[tileIndex:])
 		state.tiles[tileIndex] = tile
 		state.active = tileIndex
-		target.focused = column
+		target.activateColumn(column)
 		target.focusedFloat = 0
 		target.revealFocused()
 		return true
 	}
 	index := min(max(position.Column, 0), len(target.columns))
 	column := columnState{tiles: []tileState{tile}, display: target.defaultDisplay, width: columnWidth}
-	target.columns = append(target.columns, columnState{})
-	copy(target.columns[index+1:], target.columns[index:])
-	target.columns[index] = column
-	target.focused = index
+	target.insertColumn(index, column, true)
 	target.focusedFloat = 0
 	target.revealFocused()
 	return true
@@ -821,26 +843,14 @@ func (w *Workspace) MoveFocusedColumnTo(target *Workspace) bool {
 			return false
 		}
 	}
-	index := w.focused
-	w.columns = append(w.columns[:index], w.columns[index+1:]...)
-	if len(w.columns) == 0 {
-		w.focused = -1
-		w.viewOffset = 0
-	} else if index < w.focused {
-		w.focused--
-	} else if index == w.focused && w.focused == len(w.columns) {
-		w.focused--
-	}
+	w.removeColumn(w.focused)
 	w.revealFocused()
 
 	targetIndex := 0
 	if target.focused >= 0 {
 		targetIndex = target.focused + 1
 	}
-	target.columns = append(target.columns, columnState{})
-	copy(target.columns[targetIndex+1:], target.columns[targetIndex:])
-	target.columns[targetIndex] = column
-	target.focused = targetIndex
+	target.insertColumn(targetIndex, column, true)
 	target.focusedFloat = 0
 	target.revealFocused()
 	return true
@@ -865,7 +875,7 @@ func (w *Workspace) FocusLeft() bool {
 		return false
 	}
 	previous := w.focused
-	w.focused--
+	w.activateColumn(w.focused - 1)
 	w.revealFocusedFrom(previous)
 	return true
 }
@@ -876,7 +886,7 @@ func (w *Workspace) FocusRight() bool {
 		return false
 	}
 	previous := w.focused
-	w.focused++
+	w.activateColumn(w.focused + 1)
 	w.revealFocusedFrom(previous)
 	return true
 }
@@ -902,7 +912,7 @@ func (w *Workspace) FocusFirst() bool {
 		return false
 	}
 	previous := w.focused
-	w.focused = 0
+	w.activateColumn(0)
 	w.revealFocusedFrom(previous)
 	return true
 }
@@ -913,7 +923,7 @@ func (w *Workspace) FocusLast() bool {
 		return false
 	}
 	previous := w.focused
-	w.focused = last
+	w.activateColumn(last)
 	w.revealFocusedFrom(previous)
 	return true
 }
@@ -924,7 +934,7 @@ func (w *Workspace) MoveLeft() bool {
 		return false
 	}
 	w.columns[w.focused], w.columns[w.focused-1] = w.columns[w.focused-1], w.columns[w.focused]
-	w.focused--
+	w.activateColumn(w.focused - 1)
 	w.revealFocused()
 	return true
 }
@@ -935,7 +945,7 @@ func (w *Workspace) MoveRight() bool {
 		return false
 	}
 	w.columns[w.focused], w.columns[w.focused+1] = w.columns[w.focused+1], w.columns[w.focused]
-	w.focused++
+	w.activateColumn(w.focused + 1)
 	w.revealFocused()
 	return true
 }
@@ -947,7 +957,7 @@ func (w *Workspace) MoveFirst() bool {
 	column := w.columns[w.focused]
 	copy(w.columns[1:w.focused+1], w.columns[:w.focused])
 	w.columns[0] = column
-	w.focused = 0
+	w.activateColumn(0)
 	w.revealFocused()
 	return true
 }
@@ -960,7 +970,7 @@ func (w *Workspace) MoveLast() bool {
 	column := w.columns[w.focused]
 	copy(w.columns[w.focused:last], w.columns[w.focused+1:])
 	w.columns[last] = column
-	w.focused = last
+	w.activateColumn(last)
 	w.revealFocused()
 	return true
 }
@@ -975,7 +985,7 @@ func (w *Workspace) FocusColumn(index int) bool {
 	previous := w.focused
 	target := min(max(index-1, 0), len(w.columns)-1)
 	if target != w.focused {
-		w.focused = target
+		w.activateColumn(target)
 		changed = true
 	}
 	w.revealFocusedFrom(previous)
@@ -1060,7 +1070,7 @@ func (w *Workspace) MoveColumnToIndex(index int) bool {
 	column := w.columns[w.focused]
 	w.columns = append(w.columns[:w.focused], w.columns[w.focused+1:]...)
 	w.columns = append(w.columns[:target], append([]columnState{column}, w.columns[target:]...)...)
-	w.focused = target
+	w.activateColumn(target)
 	w.revealFocused()
 	return true
 }
@@ -1091,7 +1101,7 @@ func (w *Workspace) swapWindow(direction int) bool {
 	// Tiles carry their own sizes; column widths stay with the columns,
 	// which is what Niri's remove/add sequence leaves.
 	source.tiles[source.active], other.tiles[other.active] = other.tiles[other.active], source.tiles[source.active]
-	w.focused = target
+	w.activateColumn(target)
 	w.revealFocused()
 	return true
 }
@@ -1183,6 +1193,12 @@ func (w *Workspace) consumeOrExpelWindow(id *uint64, direction int) bool {
 		if direction < 0 && columnIndex == 0 || direction > 0 && columnIndex+1 == len(w.columns) {
 			return false
 		}
+		if wasActive && direction < 0 && w.returnView == nil {
+			// The column it joins takes the focus, with the view as it is.
+			w.returnView = new(w.viewOffset - w.columnStart(columnIndex-1))
+		} else if wasActive && direction > 0 {
+			w.returnView = nil
+		}
 		w.RemoveWindow(windowID)
 		targetIndex := columnIndex
 		if direction < 0 {
@@ -1192,7 +1208,7 @@ func (w *Workspace) consumeOrExpelWindow(id *uint64, direction int) bool {
 		target.tiles = append(target.tiles, tile)
 		if wasActive {
 			target.active = len(target.tiles) - 1
-			w.focused = targetIndex
+			w.activateColumn(targetIndex)
 			w.focusedFloat = 0
 		}
 		w.revealFocused()
@@ -1204,14 +1220,8 @@ func (w *Workspace) consumeOrExpelWindow(id *uint64, direction int) bool {
 	if direction > 0 {
 		insertAt++
 	}
-	if w.focused >= insertAt {
-		w.focused++
-	}
-	w.columns = append(w.columns, columnState{})
-	copy(w.columns[insertAt+1:], w.columns[insertAt:])
-	w.columns[insertAt] = columnState{tiles: []tileState{tile}, display: w.defaultDisplay, width: width}
+	w.insertColumn(insertAt, columnState{tiles: []tileState{tile}, display: w.defaultDisplay, width: width}, wasActive)
 	if wasActive {
-		w.focused = insertAt
 		w.focusedFloat = 0
 	}
 	w.revealFocused()
@@ -1293,7 +1303,7 @@ func (w *Workspace) FocusWindowWithoutRaising(id uint64) bool {
 		return false
 	}
 	previous := w.focused
-	w.focused = columnIndex
+	w.activateColumn(columnIndex)
 	w.focusedFloat = 0
 	w.columns[columnIndex].active = tileIndex
 	w.revealFocusedFrom(previous)

@@ -1075,7 +1075,7 @@ func TestAlwaysCenterSingleColumnCentersALoneColumn(t *testing.T) {
 	ws.SetAlwaysCenterSingleColumn(false)
 	ws.AddWindow(3)
 	ws.RemoveWindow(3)
-	if placement, _ := ws.Placement(1); placement.X != 168 {
-		t.Fatalf("placement = %+v, want the fitted view kept at X 168 with the flag off", placement)
+	if placement, _ := ws.Placement(1); placement.X != 300 {
+		t.Fatalf("placement = %+v, want the view from before window 3 back at X 300", placement)
 	}
 }
