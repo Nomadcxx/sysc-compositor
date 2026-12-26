@@ -63,10 +63,17 @@ func TestOutputOnDemandVRRFollowsVisibleSurfaces(t *testing.T) {
 				if !c.outputWantsVRR(output) {
 					t.Error("visible window did not request VRR")
 				}
+				// A reload must not switch VRR off and on under a game.
+				if on, err := stagedVRRForTest(c, output); err != nil || !on {
+					t.Errorf("applying the config with the window shown stages VRR=%t, %v", on, err)
+				}
 				c.model.FocusWorkspaceDown()
 				c.applyWorkspaceModel()
 				if c.outputWantsVRR(output) {
 					t.Error("hidden window still requests VRR")
+				}
+				if on, err := stagedVRRForTest(c, output); err != nil || on {
+					t.Errorf("applying the config with the window hidden stages VRR=%t, %v", on, err)
 				}
 				c.Terminate()
 			})

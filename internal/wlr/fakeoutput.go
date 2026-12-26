@@ -182,6 +182,22 @@ func pinTestOutputVRR(pointer unsafe.Pointer) {
 	(*C.struct_wlr_output)(pointer).adaptive_sync_status = C.WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED
 }
 
+// stagedVRRForTest reports whether applying the output's config now would turn
+// VRR on, with the output taken to support it. Nothing is committed.
+func stagedVRRForTest(c *Compositor, pointer unsafe.Pointer) (bool, error) {
+	output := (*C.struct_wlr_output)(pointer)
+	supported := output.adaptive_sync_supported
+	output.adaptive_sync_supported = true
+	defer func() { output.adaptive_sync_supported = supported }()
+	var state C.struct_wlr_output_state
+	C.wlr_output_state_init(&state)
+	defer C.wlr_output_state_finish(&state)
+	if err := c.applyOutputConfig(pointer, true, true, &state); err != nil {
+		return false, err
+	}
+	return state.committed&C.WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED != 0 && bool(state.adaptive_sync_enabled), nil
+}
+
 func addHeadlessTestOutput(c *Compositor, width, height uint32) (*headlessTestBackend, error) {
 	return addPreparedHeadlessTestOutput(c, width, height, nil)
 }
