@@ -144,6 +144,17 @@ static void sysc_test_monitor_make(struct wlr_output *output) {
 	output->supported_transfer_functions = WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ;
 }
 
+static void sysc_test_buffer_color(struct wlr_scene_buffer *buffer, int x, int y, void *data) {
+	int *color = data;
+	if (wlr_scene_surface_try_from_buffer(buffer) != NULL) {
+		color[0] = buffer->transfer_function;
+		color[1] = buffer->primaries;
+	}
+}
+static void sysc_test_tree_color(void *tree, int color[2]) {
+	wlr_scene_node_for_each_buffer(&((struct wlr_scene_tree *)tree)->node, sysc_test_buffer_color, color);
+}
+
 static void sysc_fake_clear_fullscreen_output(struct wlr_xdg_toplevel *toplevel) {
 	toplevel->requested.fullscreen_output = NULL;
 }
@@ -401,4 +412,12 @@ func scheduleFramesForTest(c *Compositor) {
 
 func outputScaleNow(output unsafe.Pointer) float64 {
 	return float64((*C.struct_wlr_output)(output).scale)
+}
+
+// drawnAsHDRForTest reports whether the scene takes a window's content for PQ
+// and BT.2020.
+func drawnAsHDRForTest(view *toplevelView) bool {
+	var color [2]C.int
+	C.sysc_test_tree_color(unsafe.Pointer(view.tree), &color[0])
+	return color == [2]C.int{C.WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ, C.WLR_COLOR_NAMED_PRIMARIES_BT2020}
 }

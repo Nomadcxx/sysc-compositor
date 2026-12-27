@@ -64,6 +64,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 	"unsafe"
 
 	"github.com/Nomadcxx/sysc-compositor/internal/config"
@@ -129,19 +130,33 @@ func (c *Compositor) hdrSnapshot(pointer unsafe.Pointer) HDRSnapshot {
 	return snapshot
 }
 
-func (c *Compositor) noteHDR(pointer unsafe.Pointer, note string) {
+// blockHDR keeps an output SDR until the config is applied again, and says why.
+func (c *Compositor) blockHDR(pointer unsafe.Pointer, note string) {
 	if c.hdrNotes == nil {
 		c.hdrNotes = map[unsafe.Pointer]string{}
+		c.hdrBlocked = map[unsafe.Pointer]bool{}
 	}
-	c.hdrNotes[pointer] = note
+	c.hdrNotes[pointer], c.hdrBlocked[pointer] = note, true
 }
 
 func (c *Compositor) outputWantsHDR(pointer unsafe.Pointer) hdrRequest {
-	section := c.outputConfig(pointer)
-	if section == nil || section.HDR.Mode != config.HDROn || c.hdrBlocked[pointer] {
+	content := c.syncColorManagement(pointer)
+	policy := c.hdrPolicies[pointer]
+	if policy == nil {
+		if c.hdrPolicies == nil {
+			c.hdrPolicies = map[unsafe.Pointer]*hdrPolicy{}
+		}
+		policy = &hdrPolicy{}
+		c.hdrPolicies[pointer] = policy
+	}
+	now, mode := time.Now(), c.hdrMode(pointer)
+	if !policy.want(now, mode, content) || c.hdrBlocked[pointer] {
 		return hdrRequest{}
 	}
-	return hdrRequest{on: true, sdrWhite: section.HDR.SDRWhite}
+	if mode == config.HDRAuto {
+		c.watchAutoHDR(pointer, policy, now)
+	}
+	return hdrRequest{on: true, sdrWhite: c.outputConfig(pointer).HDR.SDRWhite}
 }
 
 // syncOutputHDR switches an output when what it should show has changed, and
@@ -153,7 +168,8 @@ func (c *Compositor) syncOutputHDR(pointer unsafe.Pointer, scene *C.struct_wlr_s
 		return false
 	}
 	want := c.outputWantsHDR(pointer)
-	if previous, ok := c.hdrRequested[pointer]; ok && previous == want {
+	previous, asked := c.hdrRequested[pointer]
+	if asked && previous == want {
 		return false
 	}
 	if c.hdrRequested == nil {
@@ -161,11 +177,13 @@ func (c *Compositor) syncOutputHDR(pointer unsafe.Pointer, scene *C.struct_wlr_s
 	}
 	c.hdrRequested[pointer] = want
 	defer c.refreshState()
-	if want.on {
+	if want.on || !asked && c.hdrMode(pointer) == config.HDRAuto {
 		if reason := c.hdrSupport(pointer).missing(); reason != "" {
 			fmt.Fprintf(os.Stderr, "sysc-compositor: output %s stays SDR: %s\n", outputName(pointer), reason)
 			return false
 		}
+	}
+	if want.on {
 		C.sysc_hdr_sdr_white(scene, C.float(want.sdrWhite))
 	}
 	if want.on == (output.image_description != nil) {
@@ -194,7 +212,7 @@ func (c *Compositor) syncOutputHDR(pointer unsafe.Pointer, scene *C.struct_wlr_s
 	if output.adaptive_sync_status == C.WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED {
 		note = hdrRefusedWithVRR
 	}
-	c.noteHDR(pointer, note)
+	c.blockHDR(pointer, note)
 	fmt.Fprintf(os.Stderr, "sysc-compositor: output %s stays SDR: %s\n", outputName(pointer), note)
 	return false
 }
@@ -205,11 +223,7 @@ func (c *Compositor) giveUpHDRForVRR(pointer unsafe.Pointer) bool {
 	if (*C.struct_wlr_output)(pointer).image_description == nil {
 		return false
 	}
-	if c.hdrBlocked == nil {
-		c.hdrBlocked = map[unsafe.Pointer]bool{}
-	}
-	c.hdrBlocked[pointer] = true
-	c.noteHDR(pointer, hdrRefusedWithVRR)
+	c.blockHDR(pointer, hdrRefusedWithVRR)
 	delete(c.vrrRequested, pointer)
 	fmt.Fprintf(os.Stderr, "sysc-compositor: output %s refused VRR with HDR; HDR goes off\n", outputName(pointer))
 	C.wlr_output_schedule_frame((*C.struct_wlr_output)(pointer))

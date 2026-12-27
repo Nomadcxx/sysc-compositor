@@ -247,6 +247,24 @@ do it; `type hdrPolicy struct` with `want(now time.Time, mode config.HDRMode, co
   looks only there sees SDR in `auto`. Check GE-Proton's Wayland driver, `gamescope` and `mpv`. If one
   needs it, document `hdr "on"` for it.
 
+Settled while building it (2026-12-27):
+- The global is created with the first output that is set to HDR and can do it. wlroots cannot take it
+  back, so it stays until the session ends. The windows of an output that goes back to `off` are told
+  to draw SDR.
+- `auto` looks at surfaces, not scene buffers: a game scrolled out of view has no enabled buffer and
+  must keep its HDR.
+- While `auto` holds HDR the output draws at least once a second: a window out of view damages nothing
+  when it stops showing HDR, so no frame would notice.
+- A refusal by the driver holds until the config is applied again, and windows are told SDR meanwhile.
+- mpv and gamescope ask for their surface's preferred description, so `auto` works for them. The
+  Wayland driver of Proton-GE and Proton-CachyOS reads `wp_color_management_output_v1`, which wlroots
+  answers with the output's present state: on `auto` such a game sees SDR and does not offer HDR.
+  **Proton games on Wayland need `hdr "on"`.**
+- Those Proton builds also warn that scRGB and Windows BT.2100 descriptions are not offered. wlroots
+  0.20 does not have them.
+- Live on DP-3 with `hdr "on"`: Enlisted, an SDR game, is `composited` in fullscreen, as its picture
+  has to be converted. The owner played it and reports that it works well.
+
 ### Task 9: screenshots and casts
 
 **Files:** `internal/wlr/{screenshot.go,capture.go,pipewire.go}`, `internal/wlr/screenshot_test.go`
