@@ -235,6 +235,9 @@ Unknown events are not our problem (we emit; clients ignore). We must emit every
 
 ### Actions (all 141)
 
+Niri's later additions, which `ipc.LaterActions` lists: `move-window-to-new-workspace-below`/`-above` and
+`move-column-to-new-workspace-below`/`-above`, with an optional workspace reference and `focus`.
+
 Implement the full enum. Until a given action exists, the socket still **decodes** it and replies `Err` with a stable string (`unimplemented: ToggleDebugTint`). Binds in a loaded config that map to unimplemented actions fail `niri validate` or warn at reload — prefer **validate error** once the parser knows the action name, so a config cannot silently no-op.
 
 Grouped for implementation (not for dropping):

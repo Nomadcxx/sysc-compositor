@@ -2424,3 +2424,40 @@ func (m *Model) firstOutput() string {
 	}
 	return names[0]
 }
+
+// MoveToNewWorkspace moves the focused window, or its column, to a workspace
+// added right below or above the referenced one; 0 is the active workspace.
+// An empty workspace at either end is used in place of a new one, as Niri's
+// add_or_reuse_empty_workspace_at does.
+func (m *Model) MoveToNewWorkspace(referenceID uint64, column, below, follow bool) bool {
+	source := m.outputs[m.focusedOutput]
+	if source == nil || source.active < 0 || source.active >= len(source.workspaces) {
+		return false
+	}
+	// Without a window to move, a new workspace would be left empty.
+	id, ok := source.workspaces[source.active].strip.FocusedWindow()
+	if !ok {
+		return false
+	}
+	out, index := source, source.active
+	if referenceID != 0 {
+		var reference *workspaceState
+		if out, index, reference = m.workspaceLocation(referenceID); reference == nil || out == m.detached {
+			return false
+		}
+	}
+	if below {
+		index++
+	}
+	target := m.workspaceForDrop(out, index)
+	moved := false
+	if column {
+		moved = m.MoveFocusedColumnToWorkspace(target.id, follow)
+	} else {
+		moved = m.MoveWindowToWorkspace(id, target.id, follow)
+	}
+	if !moved {
+		m.reconcile(out)
+	}
+	return moved
+}

@@ -744,6 +744,23 @@ func decodeAction(raw json.RawMessage) (Action, error) {
 			return Action{}, ErrParse
 		}
 		a.Focus = f.Focus
+	case "MoveWindowToNewWorkspaceBelow", "MoveWindowToNewWorkspaceAbove", "MoveColumnToNewWorkspaceBelow", "MoveColumnToNewWorkspaceAbove":
+		// Niri's clients leave out a reference that is not set.
+		var f struct {
+			Reference json.RawMessage `json:"reference"`
+			Focus     *bool           `json:"focus"`
+		}
+		if err := strict(body, &f); err != nil {
+			return Action{}, ErrParse
+		}
+		if len(f.Reference) != 0 && string(f.Reference) != "null" {
+			a.Workspace, err = decodeWorkspaceReference(f.Reference)
+			if err != nil {
+				return Action{}, ErrParse
+			}
+		}
+		follow := f.Focus == nil || *f.Focus
+		a.Focus = &follow
 	case "MoveWindowToWorkspaceDown", "MoveWindowToWorkspaceUp",
 		"MoveColumnToWorkspaceDown", "MoveColumnToWorkspaceUp":
 		var f struct {
@@ -1131,6 +1148,11 @@ func EncodeRequest(r Request) []byte {
 				Focus     bool `json:"focus"`
 			}{workspaceReferenceValue(a.Workspace), focus}
 		}
+	case "MoveWindowToNewWorkspaceBelow", "MoveWindowToNewWorkspaceAbove", "MoveColumnToNewWorkspaceBelow", "MoveColumnToNewWorkspaceAbove":
+		body = struct {
+			Reference any  `json:"reference"`
+			Focus     bool `json:"focus"`
+		}{workspaceReferenceValue(a.Workspace), a.Focus == nil || *a.Focus}
 	case "MoveWindowToWorkspaceDown", "MoveWindowToWorkspaceUp",
 		"MoveColumnToWorkspaceDown", "MoveColumnToWorkspaceUp":
 		focus := true

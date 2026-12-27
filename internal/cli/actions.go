@@ -68,6 +68,9 @@ func parseAction(args []string) (ipc.Action, error) {
 	case "MoveColumnToWorkspace":
 		allowed = "focus"
 		minArgs, maxArgs = 1, 1
+	case "MoveWindowToNewWorkspaceBelow", "MoveWindowToNewWorkspaceAbove", "MoveColumnToNewWorkspaceBelow", "MoveColumnToNewWorkspaceAbove":
+		allowed = "focus"
+		maxArgs = 1
 	case "MoveWorkspaceToIndex":
 		allowed = "reference"
 		minArgs, maxArgs = 1, 1
@@ -193,7 +196,7 @@ func parseAction(args []string) (ipc.Action, error) {
 		}
 	case "SetWorkspaceName":
 		a.WorkspaceName = &positional[0]
-	case "UnsetWorkspaceName":
+	case "UnsetWorkspaceName", "MoveWindowToNewWorkspaceBelow", "MoveWindowToNewWorkspaceAbove", "MoveColumnToNewWorkspaceBelow", "MoveColumnToNewWorkspaceAbove":
 		if len(positional) > 0 {
 			a.Workspace, err = parseWorkspaceReference(positional[0])
 			if err != nil {

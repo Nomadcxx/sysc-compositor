@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/Nomadcxx/sysc-compositor/internal/config"
@@ -507,6 +508,9 @@ func (s *Server) Run() error {
 						s.c.MoveWindowToWorkspace(action.WindowID, workspaceID, action.Focus != nil && *action.Focus)
 					case "MoveColumnToWorkspace":
 						s.c.MoveColumnToWorkspace(workspaceID, action.Focus != nil && *action.Focus)
+					case "MoveWindowToNewWorkspaceBelow", "MoveWindowToNewWorkspaceAbove", "MoveColumnToNewWorkspaceBelow", "MoveColumnToNewWorkspaceAbove":
+						s.c.MoveToNewWorkspace(workspaceID, strings.Contains(action.Name, "Column"),
+							strings.HasSuffix(action.Name, "Below"), action.Focus == nil || *action.Focus)
 					case "MoveWindowToWorkspaceDown":
 						s.c.MoveWindowToWorkspaceDown(action.Focus != nil && *action.Focus)
 					case "MoveWindowToWorkspaceUp":

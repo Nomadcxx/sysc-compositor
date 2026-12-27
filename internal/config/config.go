@@ -2176,7 +2176,8 @@ func (c *Config) binds(n *document.Node) error {
 			switch name {
 			case bind.ActionMoveColumnToWorkspace, bind.ActionMoveWindowToWorkspace,
 				bind.ActionMoveColumnToWorkspaceDown, bind.ActionMoveColumnToWorkspaceUp,
-				bind.ActionMoveWindowToWorkspaceDown, bind.ActionMoveWindowToWorkspaceUp:
+				bind.ActionMoveWindowToWorkspaceDown, bind.ActionMoveWindowToWorkspaceUp,
+				bind.ActionMoveWindowToNewWorkspaceBelow, bind.ActionMoveWindowToNewWorkspaceAbove, bind.ActionMoveColumnToNewWorkspaceBelow, bind.ActionMoveColumnToNewWorkspaceAbove:
 				for key, property := range actionNode.Properties {
 					if key != "focus" {
 						return fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)

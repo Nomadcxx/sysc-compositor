@@ -155,6 +155,10 @@ const (
 	ActionMoveColumnToWorkspace          = "move-column-to-workspace"
 	ActionMoveColumnToWorkspaceDown      = "move-column-to-workspace-down"
 	ActionMoveColumnToWorkspaceUp        = "move-column-to-workspace-up"
+	ActionMoveWindowToNewWorkspaceBelow  = "move-window-to-new-workspace-below"
+	ActionMoveWindowToNewWorkspaceAbove  = "move-window-to-new-workspace-above"
+	ActionMoveColumnToNewWorkspaceBelow  = "move-column-to-new-workspace-below"
+	ActionMoveColumnToNewWorkspaceAbove  = "move-column-to-new-workspace-above"
 	ActionMoveWindowToMonitor            = "move-window-to-monitor"
 	ActionMoveColumnToMonitor            = "move-column-to-monitor"
 	ActionMoveWorkspaceToMonitor         = "move-workspace-to-monitor"
@@ -414,6 +418,14 @@ func ParseAction(name string, args []string) (Action, bool, error) {
 		}
 		action.Focus = true
 		return action, true, nil
+	case ActionMoveWindowToNewWorkspaceBelow, ActionMoveWindowToNewWorkspaceAbove, ActionMoveColumnToNewWorkspaceBelow, ActionMoveColumnToNewWorkspaceAbove:
+		if len(args) != 0 {
+			if err := parseWorkspaceReference(&action, args); err != nil {
+				return Action{}, true, err
+			}
+		}
+		action.Focus = true
+		return action, true, nil
 	case ActionMoveWindowToWorkspaceDown, ActionMoveWindowToWorkspaceUp,
 		ActionMoveColumnToWorkspaceDown, ActionMoveColumnToWorkspaceUp:
 		if len(args) != 0 {
@@ -569,6 +581,7 @@ func IsSupportedAction(name string) bool {
 		ActionSetWorkspaceName, ActionUnsetWorkspaceName,
 		ActionMoveWindowToWorkspace, ActionMoveWindowToWorkspaceDown, ActionMoveWindowToWorkspaceUp,
 		ActionMoveColumnToWorkspace, ActionMoveColumnToWorkspaceDown, ActionMoveColumnToWorkspaceUp,
+		ActionMoveWindowToNewWorkspaceBelow, ActionMoveWindowToNewWorkspaceAbove, ActionMoveColumnToNewWorkspaceBelow, ActionMoveColumnToNewWorkspaceAbove,
 		ActionMoveWindowToMonitor, ActionMoveColumnToMonitor, ActionMoveWorkspaceToMonitor, ActionFocusMonitor,
 		ActionMoveWindowToMonitorLeft, ActionMoveWindowToMonitorRight,
 		ActionMoveWindowToMonitorUp, ActionMoveWindowToMonitorDown,
