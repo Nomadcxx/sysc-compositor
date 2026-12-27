@@ -1738,8 +1738,12 @@ type InputEvents struct {
 	EnterKeys      []uint32
 }
 
+// SyncInput handles the events sent so far. When they bring the client a new
+// device, the compositor has also seen it ask for that device on return.
 func (c *ToplevelClient) SyncInput() error {
-	if C.wl_display_roundtrip(c.state.display) < 0 {
+	keyboard, pointer := c.state.keyboard, c.state.pointer
+	if C.wl_display_roundtrip(c.state.display) < 0 ||
+		((c.state.keyboard != keyboard || c.state.pointer != pointer) && C.wl_display_roundtrip(c.state.display) < 0) {
 		return fmt.Errorf("input roundtrip failed: %s", c.failure())
 	}
 	return nil
