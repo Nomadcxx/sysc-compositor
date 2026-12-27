@@ -238,6 +238,7 @@ type toplevelView struct {
 	borderNode              unsafe.Pointer
 	decorations             viewDecorations
 	urgent                  bool
+	traits                  config.WindowTraits
 	maximized               bool
 	floating                bool
 	cornerRadii             config.CornerRadius
@@ -1812,6 +1813,7 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 	}
 	// A toplevel that unmapped starts over with another initial commit.
 	add(unsafe.Pointer(&toplevel.base.surface.events.commit), func(unsafe.Pointer) {
+		c.syncContentType(view)
 		if toplevel.base.initialized && toplevel.base.initial_commit {
 			c.configureNewWindow(view)
 		}

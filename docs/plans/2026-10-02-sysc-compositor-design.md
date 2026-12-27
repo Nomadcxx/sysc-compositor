@@ -192,7 +192,7 @@ Sections that must parse (niri wiki):
 | `layout {}` | gaps, struts, preset-column-widths, default-column-width, center-focused-column, focus-ring, border, shadow, tab-indicator, insert-hint |
 | `binds {}` | no implicit defaults; `repeat=false`, `allow-when-locked`, `cooldown-ms`, `hotkey-overlay-title`; keys, mouse wheels, touchpad |
 | `switch-events {}` | lid, tablet mode |
-| `window-rule {}` | match/exclude (app-id regex, title, is-focused, is-floating, is-urgent, is-window-cast-target, at-startup, …); open-on-output/workspace/floating/maximized/fullscreen/focused; default sizes; opacity; clip-to-geometry; geometry-corner-radius; block-out-from; variable-refresh-rate; draw-border-with-background |
+| `window-rule {}` | match/exclude (app-id regex, title, is-focused, is-floating, is-urgent, is-window-cast-target, at-startup, …; beyond Niri: `content-type` none/photo/video/game, `xdg-tag` regex, `is-modal`); open-on-output/workspace/floating/maximized/fullscreen/focused; default sizes; opacity; clip-to-geometry; geometry-corner-radius; block-out-from; variable-refresh-rate; draw-border-with-background |
 | `layer-rule {}` | namespace match; place-within-backdrop; blur; shadow; geometry-corner-radius |
 | `animations {}` | off; per-kind spring (damping-ratio, stiffness, epsilon) or easing; custom shaders later |
 | `gestures {}` | dnd-edge-view-scroll, hot-corners, touchpad swipe (3/4 finger) |
@@ -318,6 +318,12 @@ switch to IPC. The wire contract and `NIRI_SOCKET` remain compatible. The suite 
 - linux-drm-syncobj, single-pixel-buffer, alpha-modifier, viewporter already listed
 - tearing-control
 - dma-buf export as niri exposes it
+
+**Beyond Niri 26.04 (added 2026-12-28):**
+
+- content-type, xdg-dialog, xdg-toplevel-tag: read by window rules only, so nothing changes without a rule
+- xdg-system-bell is left out until the compositor can play the sound. A client that finds it stops playing its
+  own (kitty 0.51.1, `ring_audio_bell`)
 
 **Keyboard to layer-shell:** one `key` press per physical press; **no compositor auto-repeat** to sysc-shell (the shell repeats). Xdg-shell clients still get niri’s repeat behaviour (compositor or client — match niri for terminals).
 

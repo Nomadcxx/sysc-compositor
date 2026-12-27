@@ -13,6 +13,7 @@ func (c *Compositor) ruleState(view *toplevelView, snapshot wm.Snapshot) config.
 	if view == nil {
 		return state
 	}
+	state.WindowTraits = view.traits
 	for _, window := range snapshot.Windows {
 		if window.ID != view.id {
 			continue

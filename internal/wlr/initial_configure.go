@@ -23,7 +23,7 @@ func (c *Compositor) configureNewWindow(view *toplevelView) {
 		C.WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE|C.WLR_XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN)
 	// The rules are matched against the state of an unmapped window.
 	rules := config.ResolveWindowRules(c.windowRules,
-		cString(toplevel.app_id), cString(toplevel.title), config.UnmappedWindowState(c.atStartup))
+		cString(toplevel.app_id), cString(toplevel.title), c.unmappedRuleState(view.traits))
 	view.appearance = rules
 	fullscreen := bool(toplevel.requested.fullscreen)
 	if rules.OpenFullscreen != nil {
