@@ -13,6 +13,7 @@ package wlr
 #include <wlr/render/allocator.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_output_management_v1.h>
+#include <wlr/types/wlr_color_management_v1.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_input_device.h>
@@ -395,7 +396,9 @@ type Compositor struct {
 	hdrRequested        map[unsafe.Pointer]hdrRequest
 	hdrBlocked          map[unsafe.Pointer]bool   // until the config is applied again
 	hdrNotes            map[unsafe.Pointer]string // why an output refused HDR
-	scanoutLogs         map[string]*scanoutLog    // by connector
+	hdrPolicies         map[unsafe.Pointer]*hdrPolicy
+	colorManager        *C.struct_wlr_color_manager_v1 // nil until an output is set to HDR
+	scanoutLogs         map[string]*scanoutLog         // by connector
 
 	// The session lock (lock.go). lock is the live locker, or nil; the
 	// session can stay sealed (sessionLocked) with no locker after a crash.

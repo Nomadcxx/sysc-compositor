@@ -649,6 +649,7 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		delete(c.hdrRequested, data)
 		delete(c.hdrBlocked, data)
 		delete(c.hdrNotes, data)
+		delete(c.hdrPolicies, data)
 		c.placeOutputs()
 		c.publishOutputConfiguration()
 		// Losing the last external output brings the laptop panel back.

@@ -68,7 +68,7 @@ func TestNiriOutputSnapshotConversion(t *testing.T) {
 			{Width: 1920, Height: 1080, RefreshRate: 144_000, IsPreferred: true},
 		},
 		CurrentMode: &current, VrrSupported: true, VrrEnabled: true,
-		HDR: &ipc.OutputHDR{Supported: true, Mode: "on", Modes: []string{"off", "on"}, SDRWhite: 250, Note: &note},
+		HDR: &ipc.OutputHDR{Supported: true, Mode: "on", Modes: []string{"off", "on", "auto"}, SDRWhite: 250, Note: &note},
 		Logical: &ipc.LogicalOutput{
 			X: -1920, Y: 0, Width: 1920, Height: 1080, Scale: 1.25, Transform: ipc.Transform90,
 		},

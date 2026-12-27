@@ -13,3 +13,5 @@ TestPartlyVisibleColumnStaysOffTheNextOutput
 # Needs HDR compositing from our SceneFX fork (sysc-2491).
 TestOutputHDR
 TestHDRActionIsAnsweredAfterTheSwitch
+TestColorManagerIsHiddenWithoutHDR
+TestWindowTurnsAutoHDROn

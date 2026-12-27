@@ -235,9 +235,8 @@ func toNiriOutput(output wlr.OutputSnapshot) ipc.Output {
 			Scale: output.Logical.Scale, Transform: niriTransform(output.Logical.Transform),
 		}
 	}
-	// "auto" joins the modes once something switches HDR by itself.
 	hdr := &ipc.OutputHDR{Supported: output.HDR.Supported, Enabled: output.HDR.Enabled,
-		Mode: output.HDR.Mode.String(), Modes: []string{config.HDROff.String(), config.HDROn.String()},
+		Mode: output.HDR.Mode.String(), Modes: []string{config.HDROff.String(), config.HDROn.String(), config.HDRAuto.String()},
 		SDRWhite: output.HDR.SDRWhite}
 	if output.HDR.Note != "" {
 		hdr.Note = &output.HDR.Note
