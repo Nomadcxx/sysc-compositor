@@ -471,6 +471,16 @@ func (s *Server) Run() error {
 						s.c.SetColumnDisplay(display)
 					case "FullscreenWindow":
 						s.c.ToggleFullscreenWindow(action.WindowID)
+					case "SetWindowFullscreen", "UnsetWindowFullscreen":
+						s.c.SetWindowFullscreenFor(action.WindowID, action.Name == "SetWindowFullscreen")
+					case "SetWindowMaximizedToEdges", "UnsetWindowMaximizedToEdges":
+						s.c.SetWindowMaximizedToEdgesFor(action.WindowID, action.Name == "SetWindowMaximizedToEdges")
+					case "SetWindowedFullscreen", "UnsetWindowedFullscreen":
+						s.c.SetWindowedFullscreenFor(action.WindowID, action.Name == "SetWindowedFullscreen")
+					case "FocusPanelNext", "FocusPanelPrevious":
+						s.c.FocusPanel(action.Name == "FocusPanelNext")
+					case "ToggleTouchpad":
+						s.c.ToggleTouchpad()
 					case "ToggleWindowedFullscreen":
 						s.c.ToggleWindowedFullscreenWindow(action.WindowID)
 					case "ToggleWindowFloating":

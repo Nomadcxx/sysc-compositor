@@ -665,7 +665,8 @@ func decodeAction(raw json.RawMessage) (Action, error) {
 			return Action{}, ErrParse
 		}
 		a.ColumnDisplay = *f.Display
-	case "FullscreenWindow", "ToggleWindowedFullscreen", "ToggleWindowFloating", "MoveWindowToFloating", "MoveWindowToTiling",
+	case "SetWindowFullscreen", "UnsetWindowFullscreen", "SetWindowMaximizedToEdges", "UnsetWindowMaximizedToEdges", "SetWindowedFullscreen", "UnsetWindowedFullscreen",
+		"FullscreenWindow", "ToggleWindowedFullscreen", "ToggleWindowFloating", "MoveWindowToFloating", "MoveWindowToTiling",
 		"ConsumeOrExpelWindowLeft", "ConsumeOrExpelWindowRight":
 		var f struct {
 			ID *uint64 `json:"id"`
@@ -1112,7 +1113,8 @@ func EncodeRequest(r Request) []byte {
 		body = struct {
 			Display string `json:"display"`
 		}{a.ColumnDisplay}
-	case "FullscreenWindow", "ToggleWindowedFullscreen", "ToggleWindowFloating", "MoveWindowToFloating", "MoveWindowToTiling",
+	case "SetWindowFullscreen", "UnsetWindowFullscreen", "SetWindowMaximizedToEdges", "UnsetWindowMaximizedToEdges", "SetWindowedFullscreen", "UnsetWindowedFullscreen",
+		"FullscreenWindow", "ToggleWindowedFullscreen", "ToggleWindowFloating", "MoveWindowToFloating", "MoveWindowToTiling",
 		"ConsumeOrExpelWindowLeft", "ConsumeOrExpelWindowRight",
 		"ToggleWindowUrgent", "SetWindowUrgent", "UnsetWindowUrgent":
 		body = struct {

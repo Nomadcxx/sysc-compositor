@@ -165,6 +165,7 @@ type Compositor struct {
 	warpMouseToFocus           *config.WarpMouseToFocus
 	pointerHiding              pointerHiding
 	tabletInRange              bool
+	touchpadsOff               bool // by toggle-touchpad
 	surfaceLayouts             map[unsafe.Pointer]*surfaceLayout
 	suspend                    func()
 	knownOutputs               map[string]config.OutputName

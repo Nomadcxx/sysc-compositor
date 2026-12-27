@@ -207,6 +207,54 @@ func chooseLayerKeyboardFocus(candidates []layerFocusCandidate, activeOutput str
 	return -1
 }
 
+// nextPanel is the on-demand panel that Niri's focus-panel-next or -previous
+// focuses after current, or -1 for the windows. The round goes from the
+// overlay down, newest first, and leaves out what the overview covers.
+func nextPanel(candidates []layerFocusCandidate, activeOutput string, current int, overview, forward bool) int {
+	layers := []int{layerOverlay, layerTop}
+	if !overview {
+		layers = append(layers, layerBottom, layerBackground)
+	}
+	round := []int{-1}
+	for _, layer := range layers {
+		for i := len(candidates) - 1; i >= 0; i-- {
+			candidate := candidates[i]
+			if candidate.mapped && candidate.output == activeOutput && candidate.layer == layer &&
+				candidate.keyboard == LayerKeyboardOnDemandMode {
+				round = append(round, candidate.index)
+			}
+		}
+	}
+	step := 1
+	if !forward {
+		step = len(round) - 1
+	}
+	// A panel that is not in the round starts it over, as the windows do.
+	return round[(max(0, slices.Index(round, current))+step)%len(round)]
+}
+
+// FocusPanel gives the keyboard to the next or previous on-demand panel on
+// the focused output, or back to the windows after the last one.
+func (c *Compositor) FocusPanel(forward bool) {
+	candidates, current := []layerFocusCandidate{}, -1
+	for i, layer := range c.layerOrder {
+		if c.onDemandLayerFocus == layer {
+			current = i
+		}
+		if layer.withinBackdrop() {
+			continue
+		}
+		candidates = append(candidates, layerFocusCandidate{index: i, layer: layer.layer, output: layer.outputName,
+			keyboard: snapshotKeyboardMode(int(layer.surface.current.keyboard_interactive)), mapped: bool(layer.surface.surface.mapped)})
+	}
+	overview := c.model != nil && c.model.OverviewOpen()
+	c.onDemandLayerFocus = nil
+	if next := nextPanel(candidates, c.FocusedOutputName(), current, overview, forward); next >= 0 {
+		c.onDemandLayerFocus = c.layerOrder[next]
+	}
+	c.updateKeyboardFocus()
+}
+
 // createLayerTrees makes one scene tree per stacking layer under the scene
 // root. Creation order is drawing order. The tree for Top surfaces under a
 // fullscreen window sits on the Bottom layer, below window decorations.

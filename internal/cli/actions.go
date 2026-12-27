@@ -52,7 +52,8 @@ func parseAction(args []string) (ipc.Action, error) {
 		allowed = "write-to-disk show-pointer path"
 	case "ScreenshotWindow":
 		allowed = "id write-to-disk show-pointer path"
-	case "CloseWindow", "FullscreenWindow", "ToggleWindowedFullscreen", "FocusWindow",
+	case "SetWindowFullscreen", "UnsetWindowFullscreen", "SetWindowMaximizedToEdges", "UnsetWindowMaximizedToEdges", "SetWindowedFullscreen", "UnsetWindowedFullscreen",
+		"CloseWindow", "FullscreenWindow", "ToggleWindowedFullscreen", "FocusWindow",
 		"ConsumeOrExpelWindowLeft", "ConsumeOrExpelWindowRight", "CenterWindow", "ResetWindowHeight",
 		"SwitchPresetWindowWidth", "SwitchPresetWindowWidthBack", "SwitchPresetWindowHeight", "SwitchPresetWindowHeightBack",
 		"MaximizeWindowToEdges", "ToggleWindowFloating", "MoveWindowToFloating", "MoveWindowToTiling",
