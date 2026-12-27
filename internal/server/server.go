@@ -21,6 +21,7 @@ import (
 	"github.com/Nomadcxx/sysc-compositor/internal/session"
 	"github.com/Nomadcxx/sysc-compositor/internal/unixsock"
 	"github.com/Nomadcxx/sysc-compositor/internal/wlr"
+	"github.com/Nomadcxx/sysc-compositor/internal/wm"
 	"github.com/Nomadcxx/sysc-compositor/internal/x11"
 )
 
@@ -207,6 +208,13 @@ func (s *Server) refreshNiriState() {
 		}
 		windows = append(windows, toNiriWindow(window, tile, output))
 	}
+	for _, window := range s.c.Windows() {
+		if window.InHiddenScratchpad {
+			tile := wm.WindowSnapshot{ID: window.ID, Tile: layout.Placement{Floating: true,
+				X: window.X, Y: window.Y, Width: window.Width, Height: window.Height}}
+			windows = append(windows, toNiriWindow(window, tile, ipc.Output{}))
+		}
+	}
 	s.state.replace(niriSnapshot{
 		outputs: outputs, windows: windows, layers: wireLayers,
 		workspaces: workspaces, keyboardLayouts: keyboardLayouts, focusedOutput: focused,
@@ -367,6 +375,16 @@ func (s *Server) Run() error {
 						s.c.OpenOverview()
 					case "SetDynamicCastWindow":
 						s.c.SetDynamicCastWindow(action.WindowID)
+					case "MoveWindowToScratchpad", "ToggleScratchpad":
+						name := ""
+						if action.Scratchpad != nil {
+							name = *action.Scratchpad
+						}
+						if action.Name == "ToggleScratchpad" {
+							s.c.ToggleScratchpad(name)
+						} else {
+							s.c.MoveWindowToScratchpad(action.WindowID, name)
+						}
 					case "SetDynamicCastMonitor":
 						s.c.SetDynamicCastMonitor(action.CastOutput)
 					case "ClearDynamicCastTarget":

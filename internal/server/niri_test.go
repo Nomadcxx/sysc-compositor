@@ -121,6 +121,9 @@ func TestNiriWindowSnapshotConversion(t *testing.T) {
 		t.Fatalf("toNiriWindow() = %+v, want %+v", got, want)
 	}
 
+	if hidden := toNiriWindow(wlr.WindowInfo{ID: 12}, wm.WindowSnapshot{ID: 12}, ipc.Output{}); hidden.WorkspaceID != nil {
+		t.Errorf("a window in a hidden scratchpad is on workspace %d", *hidden.WorkspaceID)
+	}
 	got = toNiriWindow(wlr.WindowInfo{ID: 13, Output: "DP-1"}, wm.WindowSnapshot{ID: 13, WorkspaceID: 7}, ipc.Output{Name: "DP-1"})
 	if got.Title != nil || got.AppID != nil || got.PID != nil || got.FocusTimestamp != nil {
 		t.Fatalf("missing window metadata must stay null: %+v", got)
@@ -448,6 +451,8 @@ func TestNiriM6ActionsArePosted(t *testing.T) {
 		{`{"Action":{"UnsetWindowedFullscreen":{"id":null}}}`, "UnsetWindowedFullscreen", 0},
 		{`{"Action":{"FocusPanelNext":{}}}`, "FocusPanelNext", 0},
 		{`{"Action":{"ToggleTouchpad":{}}}`, "ToggleTouchpad", 0},
+		{`{"Action":{"ToggleScratchpad":{"name":"term"}}}`, "ToggleScratchpad", 0},
+		{`{"Action":{"MoveWindowToScratchpad":{"id":41,"name":null}}}`, "MoveWindowToScratchpad", 0},
 		{`{"Action":{"MoveColumnToNewWorkspaceBelow":{"reference":{"Name":"work"},"focus":false}}}`, "MoveColumnToNewWorkspaceBelow", 7},
 		{`{"Action":{"FocusWindowDown":{}}}`, "FocusWindowDown", 0},
 		{`{"Action":{"FocusWindowUp":{}}}`, "FocusWindowUp", 0},

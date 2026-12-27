@@ -1132,6 +1132,12 @@ func (c *Compositor) executeBindAction(action bind.Action) {
 	case bind.ActionToggleTouchpad:
 		c.ToggleTouchpad()
 		return
+	case bind.ActionMoveWindowToScratchpad:
+		c.MoveWindowToScratchpad(nil, action.Scratchpad)
+		return
+	case bind.ActionToggleScratchpad:
+		c.ToggleScratchpad(action.Scratchpad)
+		return
 	case bind.ActionFullscreenWindow:
 		c.ToggleFullscreen()
 		return

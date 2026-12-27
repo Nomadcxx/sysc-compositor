@@ -292,6 +292,8 @@ type Compositor struct {
 	backgroundEffects       map[unsafe.Pointer]*backgroundEffect
 	backgroundEffectHandle  uintptr
 	clientWarpHandle        cgo.Handle
+	scratchpads             []config.Scratchpad
+	scratchpadLaunches      map[string]time.Time    // commands whose window has not come yet
 	layerOrder              []*layerSurface         // creation order
 	usable                  map[unsafe.Pointer]rect // per wlr_output, after exclusive zones
 	requested               rect                    // last host-requested output size, for tests
@@ -485,6 +487,7 @@ type Options struct {
 	Binds        []bind.Binding
 	Workspaces   []wm.WorkspaceConfig
 	WindowRules  []config.WindowRule
+	Scratchpads  []config.Scratchpad
 	LayerRules   []config.LayerRule
 	Overview     config.Overview
 	Gestures     config.Gestures
@@ -591,6 +594,7 @@ func NewWith(opts Options) (*Compositor, error) {
 	c.dndWorkspaceConfig = *opts.Gestures.DNDEdgeWorkspaceSwitch
 	c.model = wm.New(opts.Workspaces...)
 	c.windowRules = slices.Clone(opts.WindowRules)
+	c.scratchpads = opts.Scratchpads
 	c.layerRules = slices.Clone(opts.LayerRules)
 	c.layoutOptions = *opts.Layout
 	c.model.SetPresetSizes(opts.Layout.PresetColumnWidths, opts.Layout.PresetWindowHeights)
@@ -939,6 +943,7 @@ func (c *Compositor) Reconfigure(opts Options) error {
 	c.dndWorkspaceConfig = *opts.Gestures.DNDEdgeWorkspaceSwitch
 	rulesChanged := !reflect.DeepEqual(c.windowRules, opts.WindowRules)
 	c.windowRules = slices.Clone(opts.WindowRules)
+	c.scratchpads = opts.Scratchpads
 	if rulesChanged {
 		c.clearScreenTransitions()
 		// Frozen pixels may outlive the window and its original buffer.

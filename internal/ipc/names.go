@@ -15,8 +15,11 @@ var OutputActions = []string{
 	"Hdr",
 }
 
-// Actions is every action we take: niri-ipc 26.4.0's, then LaterActions.
-var Actions = slices.Concat(NiriActions, LaterActions)
+// Actions is every action we take: niri-ipc 26.4.0's, then the rest.
+var Actions = slices.Concat(NiriActions, LaterActions, OwnActions)
+
+// OwnActions are the actions niri does not have.
+var OwnActions = []string{"MoveWindowToScratchpad", "ToggleScratchpad"}
 
 // LaterActions are the actions niri added after 26.04, under its names.
 var LaterActions = []string{

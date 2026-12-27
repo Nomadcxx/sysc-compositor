@@ -58,7 +58,7 @@ func compositorOptions(cfg *config.Config, locale *config.Keyboard) wlr.Options 
 		RecentWindows:              &cfg.RecentWindows,
 		DisablePrimarySelection:    cfg.DisablePrimarySelection,
 		PreferNoCSD:                cfg.PreferNoCSD, Workspaces: workspaces, Outputs: cfg.Outputs,
-		WindowRules: cfg.WindowRules, LayerRules: cfg.LayerRules,
+		WindowRules: cfg.WindowRules, LayerRules: cfg.LayerRules, Scratchpads: cfg.Scratchpads,
 	}
 }
 
