@@ -1,6 +1,34 @@
 package wlr
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
+
+// A surface that keeps changing stops costing a copy per commit; one that
+// changes now and then never reaches that state.
+func TestRendererBackupPace(t *testing.T) {
+	start := time.Now()
+	for _, tc := range []struct {
+		name    string
+		gap     time.Duration
+		commits int
+		want    bool
+	}{
+		{"two quick commits", 16 * time.Millisecond, 2, false},
+		{"video", 16 * time.Millisecond, 30, true},
+		{"blinking cursor", 500 * time.Millisecond, 30, false},
+	} {
+		var pace commitPace
+		var streaming bool
+		for i := range tc.commits {
+			streaming = pace.streaming(start.Add(time.Duration(i) * tc.gap))
+		}
+		if streaming != tc.want {
+			t.Errorf("%s: streaming %v, want %v", tc.name, streaming, tc.want)
+		}
+	}
+}
 
 // The SHM backup patches in only what a commit damaged, in buffer pixels,
 // and falls back to a full copy when the buffer changed shape.

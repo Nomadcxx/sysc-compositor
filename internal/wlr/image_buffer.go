@@ -135,6 +135,34 @@ static bool sysc_image_buffer_patch(struct wlr_buffer *backup, void *surface_ptr
 	return ok;
 }
 
+// sysc_image_buffer_matches says whether source has the shape of backup and
+// pixels the CPU can read, so backup can stand in for it.
+static bool sysc_image_buffer_matches(struct wlr_buffer *backup, struct wlr_buffer *source) {
+	void *data;
+	uint32_t format;
+	size_t stride;
+	if (backup->impl != &sysc_image_buffer_impl || backup->width != source->width || backup->height != source->height ||
+			!wlr_buffer_begin_data_ptr_access(source, WLR_BUFFER_DATA_PTR_ACCESS_READ, &data, &format, &stride)) {
+		return false;
+	}
+	wlr_buffer_end_data_ptr_access(source);
+	struct sysc_image_buffer *copy = wl_container_of(backup, copy, base);
+	return format == copy->format && stride == copy->stride;
+}
+
+// sysc_image_buffer_read brings backup up to date from the texture that holds
+// the same buffer. On failure backup may keep older contents.
+static bool sysc_image_buffer_read(struct wlr_buffer *backup, struct wlr_texture *texture) {
+	if (backup->impl != &sysc_image_buffer_impl || texture == NULL ||
+			texture->width != (uint32_t)backup->width || texture->height != (uint32_t)backup->height) {
+		return false;
+	}
+	struct sysc_image_buffer *copy = wl_container_of(backup, copy, base);
+	return wlr_texture_read_pixels(texture, &(struct wlr_texture_read_pixels_options){
+		.data = copy->data, .format = copy->format, .stride = copy->stride,
+	});
+}
+
 // sysc_test_image_patch patches a zeroed backup from an all-0xff source
 // through a surface whose pending state holds the given buffer and surface
 // damage. It returns how many backup pixels changed, or -1 if it declined.
@@ -217,6 +245,16 @@ func patchBufferPixelsForTest(width, height, sourceWidth, scale int, buffer, sur
 // its pending commit by copying only the damage. False means copy it all.
 func patchBufferPixels(backup *C.struct_wlr_buffer, surface unsafe.Pointer) bool {
 	return bool(C.sysc_image_buffer_patch(backup, surface))
+}
+
+// backupMatches says whether backup has the shape and format of source.
+func backupMatches(backup, source *C.struct_wlr_buffer) bool {
+	return bool(C.sysc_image_buffer_matches(backup, source))
+}
+
+// readBufferPixels brings backup up to date from the client's texture.
+func readBufferPixels(backup *C.struct_wlr_buffer, texture *C.struct_wlr_texture) bool {
+	return bool(C.sysc_image_buffer_read(backup, texture))
 }
 
 // sceneImage puts a copy of img under parent as a buffer node at its
