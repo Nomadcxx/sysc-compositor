@@ -26,15 +26,16 @@ func TestAutoHDRFollowsContent(t *testing.T) {
 		{5000, config.HDRAuto, true, true},
 		{5100, config.HDRAuto, false, true},
 		{6900, config.HDRAuto, false, true},
-		{6950, config.HDRAuto, true, true}, // back within two seconds
-		{8900, config.HDRAuto, false, true},
-		{8950, config.HDRAuto, false, false},
-		{9000, config.HDRAuto, false, false},
-		{9100, config.HDRAuto, true, true},
-		{9200, config.HDROff, true, false},
-		{9300, config.HDRAuto, false, false}, // off forgets
-		{9400, config.HDROn, false, true},
-		{9500, config.HDRAuto, false, false},
+		{6950, config.HDRAuto, true, true},  // back within two seconds
+		{8900, config.HDRAuto, false, true}, // the wait starts when it is seen to be gone
+		{10890, config.HDRAuto, false, true},
+		{10900, config.HDRAuto, false, false},
+		{11000, config.HDRAuto, false, false},
+		{11100, config.HDRAuto, true, true},
+		{11200, config.HDROff, true, false},
+		{11300, config.HDRAuto, false, false}, // off forgets
+		{11400, config.HDROn, false, true},
+		{11500, config.HDRAuto, false, false},
 	} {
 		if got := policy.want(start.Add(time.Duration(step.ms)*time.Millisecond), step.mode, step.content); got != step.want {
 			t.Errorf("%d ms, %v, content %t: %t, want %t", step.ms, step.mode, step.content, got, step.want)
@@ -185,6 +186,20 @@ func TestWindowTurnsAutoHDROn(t *testing.T) {
 			return
 		}
 		defer second.Close()
+		beside := func() (id uint64) {
+			for _, other := range c.views {
+				if other != nil && other.mapped && other != view {
+					id = other.id
+				}
+			}
+			return id
+		}
+		eventually(t, c, 2*time.Second, "the second window", func() bool { return beside() != 0 })
+		onCompositor(t, c, func() {
+			id := beside()
+			c.MoveWindowToMonitor(&id, outputName(output))
+			c.FocusWindow(id)
+		})
 		eventually(t, c, time.Second, "the window scrolled away", func() bool { return !view.coversOutput })
 		time.Sleep(hdrLinger)
 		stays("scrolled out of view", true)

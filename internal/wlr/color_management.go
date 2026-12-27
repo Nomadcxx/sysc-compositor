@@ -81,23 +81,25 @@ const hdrLinger = 2 * time.Second
 
 // hdrPolicy decides when one output is in HDR.
 type hdrPolicy struct {
-	last time.Time // when HDR content was last shown in auto
+	on   bool      // in auto, for HDR content
+	gone time.Time // when that content was first missing, or zero
 	wake *time.Timer
 }
 
 func (p *hdrPolicy) want(now time.Time, mode config.HDRMode, content bool) bool {
-	switch mode {
-	case config.HDROn:
-		return true
-	case config.HDRAuto:
-		if content {
-			p.last = now
-			return true
-		}
-		return !p.last.IsZero() && now.Sub(p.last) < hdrLinger
+	if mode != config.HDRAuto {
+		p.on = false
+		return mode == config.HDROn
 	}
-	p.last = time.Time{}
-	return false
+	switch {
+	case content:
+		p.on, p.gone = true, time.Time{}
+	case p.on && p.gone.IsZero():
+		p.gone = now
+	case p.on && now.Sub(p.gone) >= hdrLinger:
+		p.on = false
+	}
+	return p.on
 }
 
 func (c *Compositor) hdrMode(pointer unsafe.Pointer) config.HDRMode {
@@ -135,13 +137,18 @@ func (c *Compositor) syncColorManagement(pointer unsafe.Pointer) (content bool) 
 	return content
 }
 
-// wakeForHDREnd draws the output once more when it is due to leave HDR, as an
-// idle desktop has no frame to do it in.
-func (c *Compositor) wakeForHDREnd(pointer unsafe.Pointer, policy *hdrPolicy, now time.Time) {
+// watchAutoHDR draws the output now and then while auto keeps it in HDR. The
+// end of the content may bring no frame of its own: a window out of view
+// damages nothing, and an idle desktop has none when the wait is over.
+func (c *Compositor) watchAutoHDR(pointer unsafe.Pointer, policy *hdrPolicy, now time.Time) {
 	if policy.wake != nil {
 		return
 	}
-	policy.wake = time.AfterFunc(policy.last.Add(hdrLinger).Sub(now), func() {
+	delay := hdrLinger / 2
+	if !policy.gone.IsZero() {
+		delay = min(delay, policy.gone.Add(hdrLinger).Sub(now))
+	}
+	policy.wake = time.AfterFunc(delay, func() {
 		_ = c.Post(func() {
 			policy.wake = nil
 			if _, ok := c.backendOutputs[pointer]; ok && c.hdrPolicies[pointer] == policy {

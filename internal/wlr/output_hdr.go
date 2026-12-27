@@ -153,8 +153,8 @@ func (c *Compositor) outputWantsHDR(pointer unsafe.Pointer) hdrRequest {
 	if !policy.want(now, mode, content) || c.hdrBlocked[pointer] {
 		return hdrRequest{}
 	}
-	if mode == config.HDRAuto && !content {
-		c.wakeForHDREnd(pointer, policy, now)
+	if mode == config.HDRAuto {
+		c.watchAutoHDR(pointer, policy, now)
 	}
 	return hdrRequest{on: true, sdrWhite: c.outputConfig(pointer).HDR.SDRWhite}
 }

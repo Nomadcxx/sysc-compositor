@@ -253,6 +253,8 @@ Settled while building it (2026-12-27):
   to draw SDR.
 - `auto` looks at surfaces, not scene buffers: a game scrolled out of view has no enabled buffer and
   must keep its HDR.
+- While `auto` holds HDR the output draws at least once a second: a window out of view damages nothing
+  when it stops showing HDR, so no frame would notice.
 - A refusal by the driver holds until the config is applied again, and windows are told SDR meanwhile.
 - mpv and gamescope ask for their surface's preferred description, so `auto` works for them. The
   Wayland driver of Proton-GE and Proton-CachyOS reads `wp_color_management_output_v1`, which wlroots
