@@ -47,6 +47,7 @@ type Config struct {
 	Workspaces         []WorkspaceConfig
 	Outputs            []OutputConfig // in file order; FindOutput takes the first match
 	WindowRules        []WindowRule
+	Scratchpads        []Scratchpad
 	LayerRules         []LayerRule
 	Animations         Animations
 	Blur               Blur
@@ -695,7 +696,7 @@ var topLevel = map[string]bool{
 	"layout": true, "prefer-no-csd": true, "cursor": true, "screenshot-path": true,
 	"clipboard": true, "hotkey-overlay": true, "config-notification": true, "animations": true,
 	"blur": true, "gestures": true, "overview": true, "environment": true,
-	"xwayland-satellite": true, "window-rule": true, "layer-rule": true, "binds": true,
+	"xwayland-satellite": true, "scratchpad": true, "window-rule": true, "layer-rule": true, "binds": true,
 	"switch-events": true, "debug": true, "workspace": true, "recent-windows": true,
 	"include": true,
 }
@@ -806,6 +807,8 @@ func decode(name string, nodes []*document.Node) (*Config, error) {
 			err = c.windowRule(n)
 		case "layer-rule":
 			err = c.layerRule(n)
+		case "scratchpad":
+			err = c.scratchpad(n)
 		case "clipboard":
 			err = c.clipboard(n)
 		}
@@ -889,7 +892,7 @@ func expandIncludes(name string, nodes []*document.Node, stack map[string]bool, 
 
 func multipleTopLevelNodes(name string) bool {
 	switch name {
-	case "output", "spawn-at-startup", "spawn-sh-at-startup", "window-rule", "layer-rule", "workspace", "include":
+	case "output", "spawn-at-startup", "spawn-sh-at-startup", "window-rule", "layer-rule", "workspace", "scratchpad", "include":
 		return true
 	default:
 		return false

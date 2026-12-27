@@ -51,7 +51,9 @@ type Action struct {
 	Index         int
 	ColumnDisplay string
 	Output        string
-	Focus         bool
+	// Scratchpad names the scratchpad of its two actions; empty is the unnamed one.
+	Scratchpad string
+	Focus      bool
 	// WriteToDisk and ShowPointer are the screenshot actions' properties;
 	// as in Niri, write-to-disk defaults to true, and show-pointer to true
 	// for screenshot-screen and false for screenshot-window.
@@ -156,6 +158,8 @@ const (
 	ActionFocusPanelNext                 = "focus-panel-next"
 	ActionFocusPanelPrevious             = "focus-panel-previous"
 	ActionToggleTouchpad                 = "toggle-touchpad"
+	ActionMoveWindowToScratchpad         = "move-window-to-scratchpad"
+	ActionToggleScratchpad               = "toggle-scratchpad"
 	ActionSetWorkspaceName               = "set-workspace-name"
 	ActionUnsetWorkspaceName             = "unset-workspace-name"
 	ActionMoveWindowToWorkspace          = "move-window-to-workspace"
@@ -443,6 +447,14 @@ func ParseAction(name string, args []string) (Action, bool, error) {
 		}
 		action.Focus = true
 		return action, true, nil
+	case ActionMoveWindowToScratchpad, ActionToggleScratchpad:
+		if len(args) > 1 || len(args) == 1 && args[0] == "" {
+			return Action{}, true, fmt.Errorf("%s takes at most one scratchpad name", name)
+		}
+		if len(args) == 1 {
+			action.Scratchpad = args[0]
+		}
+		return action, true, nil
 	case ActionSetWorkspaceName:
 		if len(args) != 1 || args[0] == "" {
 			return Action{}, true, fmt.Errorf("set-workspace-name takes one non-empty name")
@@ -589,7 +601,7 @@ func IsSupportedAction(name string) bool {
 		ActionToggleKeyboardShortcutsInhibit, ActionPowerOffMonitors, ActionPowerOnMonitors, ActionSuspend,
 		ActionScreenshotScreen, ActionScreenshotWindow, ActionScreenshot, ActionQuit, ActionShowHotkeyOverlay,
 		ActionSetDynamicCastWindow, ActionSetDynamicCastMonitor, ActionClearDynamicCastTarget,
-		ActionSetWorkspaceName, ActionUnsetWorkspaceName,
+		ActionSetWorkspaceName, ActionUnsetWorkspaceName, ActionMoveWindowToScratchpad, ActionToggleScratchpad,
 		ActionMoveWindowToWorkspace, ActionMoveWindowToWorkspaceDown, ActionMoveWindowToWorkspaceUp,
 		ActionMoveColumnToWorkspace, ActionMoveColumnToWorkspaceDown, ActionMoveColumnToWorkspaceUp,
 		ActionMoveWindowToNewWorkspaceBelow, ActionMoveWindowToNewWorkspaceAbove, ActionMoveColumnToNewWorkspaceBelow, ActionMoveColumnToNewWorkspaceAbove,

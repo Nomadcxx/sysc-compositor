@@ -193,6 +193,7 @@ Sections that must parse (niri wiki):
 | `binds {}` | no implicit defaults; `repeat=false`, `allow-when-locked`, `cooldown-ms`, `hotkey-overlay-title`; keys, mouse wheels, touchpad |
 | `switch-events {}` | lid, tablet mode |
 | `window-rule {}` | match/exclude (app-id regex, title, is-focused, is-floating, is-urgent, is-window-cast-target, at-startup, …; beyond Niri: `content-type` none/photo/video/game, `xdg-tag` regex, `is-modal`); open-on-output/workspace/floating/maximized/fullscreen/focused; default sizes; opacity; clip-to-geometry; geometry-corner-radius; block-out-from; variable-refresh-rate; draw-border-with-background |
+| `scratchpad "NAME" {}` | beyond Niri: `match` lines as in `window-rule`, and one `spawn` or `spawn-sh`. `toggle-scratchpad "NAME"` shows or hides its window, takes the first match, or runs the command. Without a name the two scratchpad actions use the unnamed one, which needs no section |
 | `layer-rule {}` | namespace match; place-within-backdrop; blur; shadow; geometry-corner-radius |
 | `animations {}` | off; per-kind spring (damping-ratio, stiffness, epsilon) or easing; custom shaders later |
 | `gestures {}` | dnd-edge-view-scroll, hot-corners, touchpad swipe (3/4 finger) |
@@ -238,7 +239,8 @@ Unknown events are not our problem (we emit; clients ignore). We must emit every
 Niri's later additions, which `ipc.LaterActions` lists: `move-window-to-new-workspace-below`/`-above` and
 `move-column-to-new-workspace-below`/`-above`, with an optional workspace reference and `focus`.
 `set-`/`unset-window-fullscreen`, `-window-maximized-to-edges` and `-windowed-fullscreen`, `focus-panel-next`/`-previous`
-and `toggle-touchpad`. Niri's `TouchpadToggled` event is not sent: niri-ipc 26.4.0 clients do not know it.
+and `toggle-touchpad`. Beyond Niri: `move-window-to-scratchpad` and `toggle-scratchpad`; a hidden window is listed
+over IPC with no workspace, and tiling a window takes it out. Niri's `TouchpadToggled` event is not sent: niri-ipc 26.4.0 clients do not know it.
 
 Implement the full enum. Until a given action exists, the socket still **decodes** it and replies `Err` with a stable string (`unimplemented: ToggleDebugTint`). Binds in a loaded config that map to unimplemented actions fail `niri validate` or warn at reload — prefer **validate error** once the parser knows the action name, so a config cannot silently no-op.
 

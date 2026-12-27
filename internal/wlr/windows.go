@@ -48,6 +48,8 @@ type WindowInfo struct {
 	IsFocused         bool
 	FocusTimestamp    time.Duration
 	HasFocusTimestamp bool
+	// InHiddenScratchpad: the window has no workspace until it is shown.
+	InHiddenScratchpad bool
 }
 
 // Windows lists toplevels, most recently focused first by either seat, then
@@ -89,6 +91,7 @@ func (c *Compositor) Windows() []WindowInfo {
 			X:   x, Y: y, Width: width, Height: height,
 			Output: c.outputNameForView(v), IsFocused: c.keyboardFocusedView() == v,
 			FocusTimestamp: v.focusTimestamp, HasFocusTimestamp: v.hasFocusTimestamp,
+			InHiddenScratchpad: c.model != nil && c.model.InHiddenScratchpad(v.id),
 		})
 	}
 	return out
@@ -473,7 +476,7 @@ func (c *Compositor) focusWindowID(id uint64) bool {
 func (c *Compositor) FocusWindowPrevious() bool {
 	var previous *toplevelView
 	for _, view := range c.views {
-		if view == c.focusedView || view.toplevel == nil || !view.mapped || !bool(view.toplevel.base.surface.mapped) {
+		if view == c.focusedView || view.toplevel == nil || !view.mapped || c.model != nil && c.model.InHiddenScratchpad(view.id) || !bool(view.toplevel.base.surface.mapped) {
 			continue
 		}
 		if previous == nil || focusedMoreRecently(view, previous) {

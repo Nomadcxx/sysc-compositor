@@ -115,9 +115,11 @@ type Model struct {
 	fullscreenFloat     map[uint64]fullscreenRestore
 	// fullscreen holds windows without a place in a strip; a placed window's
 	// column has the state.
-	fullscreen      map[uint64]bool
-	windowedFull    map[uint64]bool
-	urgent          map[uint64]bool
+	fullscreen   map[uint64]bool
+	windowedFull map[uint64]bool
+	urgent       map[uint64]bool
+	// scratchpad is in the order its hidden windows come back.
+	scratchpad      []scratchWindow
 	sizeHints       map[uint64]windowSizeHints
 	focusedOutput   string
 	nextWorkspaceID uint64
@@ -716,6 +718,9 @@ func (m *Model) RemapWindow(oldID, newID uint64, output string) bool {
 	if value, ok := m.sizeHints[oldID]; ok {
 		m.sizeHints[newID] = value
 	}
+	if i := m.scratchIndex(oldID); i >= 0 {
+		m.scratchpad[i].id = newID
+	}
 	m.DestroyWindow(oldID)
 	return m.MapWindow(newID, output)
 }
@@ -784,6 +789,9 @@ func (m *Model) WorkspaceIDByName(name string) (uint64, bool) {
 func (m *Model) RemoveWindow(id uint64) (uint64, bool) {
 	state, ok := m.windows[id]
 	if !ok {
+		if i := m.scratchIndex(id); i >= 0 {
+			m.scratchpad[i].hidden = false // nothing left to show
+		}
 		return 0, false
 	}
 	if m.windowDrag != nil && m.windowDrag.WindowID == id {
@@ -822,6 +830,7 @@ func (m *Model) RemoveWindow(id uint64) (uint64, bool) {
 // DestroyWindow drops a window's retained resize after it has unmapped.
 func (m *Model) DestroyWindow(id uint64) {
 	m.RemoveWindow(id)
+	m.leaveScratchpad(id)
 	delete(m.resizedWindows, id)
 	delete(m.floatingWindows, id)
 	delete(m.fullscreenFloat, id)
@@ -874,6 +883,9 @@ func (m *Model) FocusWindowWithoutRaising(id uint64) bool {
 }
 
 func (m *Model) focusWindow(id uint64, focus func(*layout.Workspace, uint64) bool) bool {
+	if m.InHiddenScratchpad(id) {
+		return m.showScratchWindow(id)
+	}
 	state, ok := m.windows[id]
 	if !ok {
 		return false
@@ -979,6 +991,7 @@ func (m *Model) SetWindowFloating(id uint64, floating bool, bounds layout.Bounds
 			}
 		} else {
 			delete(m.floatingWindows, id)
+			m.leaveScratchpad(id) // tiling a window takes it out
 		}
 		return true
 	}

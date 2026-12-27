@@ -1843,6 +1843,7 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 			c.reapplyWindowRules()
 		}
 		c.notifyWindowStateChanged()
+		c.claimLaunchedWindow(view)
 	}
 	add(unsafe.Pointer(&toplevel.events.set_title), identityChanged)
 	add(unsafe.Pointer(&toplevel.events.set_app_id), identityChanged)
@@ -1963,6 +1964,7 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 				// window that had it gets it back.
 				c.model.FocusWindowWithoutRaising(previousFocus)
 			}
+			c.claimLaunchedWindow(view)
 		}
 		if c.syncWorkspaceWindowSizeHints(view) {
 			c.applyWorkspaceModel()

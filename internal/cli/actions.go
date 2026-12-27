@@ -78,7 +78,10 @@ func parseAction(args []string) (ipc.Action, error) {
 	case "SetWorkspaceName":
 		allowed = "workspace"
 		minArgs, maxArgs = 1, 1
-	case "UnsetWorkspaceName", "SetDynamicCastMonitor":
+	case "UnsetWorkspaceName", "SetDynamicCastMonitor", "ToggleScratchpad":
+		maxArgs = 1
+	case "MoveWindowToScratchpad":
+		allowed = "id"
 		maxArgs = 1
 	case "MoveWindowToMonitor", "SetWindowWidth", "SetWindowHeight":
 		allowed = "id"
@@ -239,6 +242,10 @@ func parseAction(args []string) (ipc.Action, error) {
 					a.Y = change
 				}
 			}
+		}
+	case "MoveWindowToScratchpad", "ToggleScratchpad":
+		if len(positional) > 0 {
+			a.Scratchpad = &positional[0]
 		}
 	case "SetDynamicCastMonitor":
 		if len(positional) > 0 {

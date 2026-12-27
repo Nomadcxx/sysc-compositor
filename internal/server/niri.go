@@ -250,15 +250,17 @@ func toNiriOutput(output wlr.OutputSnapshot) ipc.Output {
 }
 
 func toNiriWindow(window wlr.WindowInfo, tile wm.WindowSnapshot, output ipc.Output) ipc.Window {
-	workspaceID := tile.WorkspaceID
 	result := ipc.Window{
 		ID: window.ID, Title: clonePointer(window.Title), AppID: clonePointer(window.AppID),
-		WorkspaceID: &workspaceID, IsFocused: window.IsFocused, IsFloating: tile.Tile.Floating,
+		IsFocused: window.IsFocused, IsFloating: tile.Tile.Floating,
 		IsUrgent: tile.IsUrgent, IsFullscreen: tile.Fullscreen,
 		Layout: ipc.WindowLayout{
 			TileSize:   [2]float64{float64(tile.Tile.Width), float64(tile.Tile.Height)},
 			WindowSize: [2]int32{int32(window.Width), int32(window.Height)},
 		},
+	}
+	if tile.WorkspaceID != 0 { // else a scratchpad hides it
+		result.WorkspaceID = &tile.WorkspaceID
 	}
 	if !tile.Tile.Floating {
 		position := [2]uint32{tile.Column + 1, tile.Tile.Tile + 1}
@@ -474,7 +476,8 @@ func (h niriHandler) action(a ipc.Action) (ipc.Reply, func()) {
 		return h.windowAction(a, 0)
 	case "ToggleOverview", "OpenOverview", "CloseOverview", "ToggleKeyboardShortcutsInhibit", "ScreenshotScreen",
 		"ScreenshotWindow", "Screenshot", "ShowHotkeyOverlay",
-		"PowerOffMonitors", "PowerOnMonitors", "SetDynamicCastWindow", "SetDynamicCastMonitor", "ClearDynamicCastTarget", "StopCast":
+		"PowerOffMonitors", "PowerOnMonitors", "SetDynamicCastWindow", "SetDynamicCastMonitor", "ClearDynamicCastTarget", "StopCast",
+		"MoveWindowToScratchpad", "ToggleScratchpad":
 		return h.windowAction(a, 0)
 	case "FocusWindow", "CloseWindow",
 		"FocusWindowInColumn", "FocusWindowDown", "FocusWindowUp", "FocusWindowPrevious",
