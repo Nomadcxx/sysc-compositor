@@ -135,7 +135,7 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 	// state of an unmapped window, the way Niri does.
 	result := config.ResolveWindowRules(c.windowRules,
 		cString(view.toplevel.app_id), cString(view.toplevel.title),
-		config.UnmappedWindowState(c.atStartup))
+		c.unmappedRuleState(view.traits))
 	view.appearance = result
 	c.syncTiledState(view)
 	// The workspace's part joins when the model places the window.

@@ -21,6 +21,7 @@ package wlr
 #include <wlr/types/wlr_keyboard_group.h>
 #include <wlr/types/wlr_pointer.h>
 #include <wlr/types/wlr_pointer_gestures_v1.h>
+#include <wlr/types/wlr_content_type_v1.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_data_device.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
@@ -224,6 +225,7 @@ type Compositor struct {
 	// vsynced whatever the hint: Niri never tears, and Mango and Hyprland
 	// tear only after a config opt-in that Niri's KDL has no node for.
 	tearingControl *C.struct_wlr_tearing_control_manager_v1
+	contentTypes   *C.struct_wlr_content_type_manager_v1
 	tabletManager  *C.struct_wlr_tablet_manager_v2
 	tablets        map[unsafe.Pointer]*tablet
 	tabletTools    map[*C.struct_wlr_tablet_tool]*tabletTool
@@ -728,6 +730,9 @@ func NewWith(opts Options) (*Compositor, error) {
 	}
 	if !c.createOutputManagement() {
 		return nil, errors.New("output management or power manager create failed")
+	}
+	if !c.createWindowTraits() {
+		return nil, errors.New("content type, dialog or toplevel tag manager create failed")
 	}
 	if !c.createCursorShape() {
 		return nil, errors.New("wlr_cursor_shape_manager_v1_create failed")

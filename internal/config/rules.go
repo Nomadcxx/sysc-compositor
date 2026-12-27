@@ -112,6 +112,9 @@ type RuleMatch struct {
 	IsFloating         *bool
 	IsWindowCastTarget *bool
 	AtStartup          *bool
+	ContentType        *string // photo, video, game or none
+	Tag                *regexp.Regexp
+	IsModal            *bool
 	Unsupported        bool
 }
 
@@ -125,6 +128,16 @@ type WindowState struct {
 	IsFloating         bool
 	IsWindowCastTarget bool
 	AtStartup          bool
+	WindowTraits
+}
+
+// WindowTraits is what a client says about its window beyond its app-id and
+// title. A client may say it before the window opens, so the rules that place
+// a new window see it too.
+type WindowTraits struct {
+	ContentType string // photo, video or game; empty when the client says none
+	Tag         string // xdg-toplevel-tag's untranslated name for the window
+	Modal       bool   // an xdg-dialog that blocks its parent
 }
 
 // UnmappedWindowState is the state a window that is not on screen has. Niri
@@ -456,6 +469,16 @@ func (m RuleMatch) matches(appID, title string, state WindowState) bool {
 		return false
 	}
 	if m.AtStartup != nil && *m.AtStartup != state.AtStartup {
+		return false
+	}
+	if m.ContentType != nil && *m.ContentType != cmp.Or(state.ContentType, "none") {
+		return false
+	}
+	// A window without a tag matches no pattern, not even an empty one.
+	if m.Tag != nil && (state.Tag == "" || !m.Tag.MatchString(state.Tag)) {
+		return false
+	}
+	if m.IsModal != nil && *m.IsModal != state.Modal {
 		return false
 	}
 	return true
@@ -887,7 +910,7 @@ func parseWindowMatch(node *document.Node) (RuleMatch, error) {
 	var match RuleMatch
 	for key, property := range node.Properties {
 		value, ok := property.Value.(string)
-		if key == "app-id" || key == "title" {
+		if key == "app-id" || key == "title" || key == "xdg-tag" {
 			if !ok {
 				return RuleMatch{}, fmt.Errorf("%s must be a regular expression string", key)
 			}
@@ -895,15 +918,23 @@ func parseWindowMatch(node *document.Node) (RuleMatch, error) {
 			if err != nil {
 				return RuleMatch{}, fmt.Errorf("%s regular expression: %w", key, err)
 			}
-			if key == "app-id" {
+			switch key {
+			case "app-id":
 				match.AppID = compiled
-			} else {
+			case "title":
 				match.Title = compiled
+			default:
+				match.Tag = compiled
 			}
 			continue
 		}
 		switch key {
-		case "is-focused", "is-urgent", "is-active", "is-active-in-column", "is-floating", "is-window-cast-target", "at-startup":
+		case "content-type":
+			if !slices.Contains([]string{"none", "photo", "video", "game"}, value) {
+				return RuleMatch{}, fmt.Errorf("content-type must be \"none\", \"photo\", \"video\" or \"game\"")
+			}
+			match.ContentType = &value
+		case "is-focused", "is-urgent", "is-active", "is-active-in-column", "is-floating", "is-window-cast-target", "at-startup", "is-modal":
 			value, ok := property.Value.(bool)
 			if !ok {
 				return RuleMatch{}, fmt.Errorf("%s must be boolean", key)
@@ -923,6 +954,8 @@ func parseWindowMatch(node *document.Node) (RuleMatch, error) {
 				match.IsWindowCastTarget = &value
 			case "at-startup":
 				match.AtStartup = &value
+			case "is-modal":
+				match.IsModal = &value
 			}
 		default:
 			return RuleMatch{}, fmt.Errorf("unexpected match property `%s`", key)
