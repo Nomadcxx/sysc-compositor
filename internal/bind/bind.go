@@ -147,6 +147,15 @@ const (
 	ActionSwitchFocusFloatingAndTiling   = "switch-focus-between-floating-and-tiling"
 	ActionFullscreenWindow               = "fullscreen-window"
 	ActionToggleWindowedFullscreen       = "toggle-windowed-fullscreen"
+	ActionSetWindowFullscreen            = "set-window-fullscreen"
+	ActionUnsetWindowFullscreen          = "unset-window-fullscreen"
+	ActionSetWindowMaximizedToEdges      = "set-window-maximized-to-edges"
+	ActionUnsetWindowMaximizedToEdges    = "unset-window-maximized-to-edges"
+	ActionSetWindowedFullscreen          = "set-windowed-fullscreen"
+	ActionUnsetWindowedFullscreen        = "unset-windowed-fullscreen"
+	ActionFocusPanelNext                 = "focus-panel-next"
+	ActionFocusPanelPrevious             = "focus-panel-previous"
+	ActionToggleTouchpad                 = "toggle-touchpad"
 	ActionSetWorkspaceName               = "set-workspace-name"
 	ActionUnsetWorkspaceName             = "unset-workspace-name"
 	ActionMoveWindowToWorkspace          = "move-window-to-workspace"
@@ -381,6 +390,7 @@ func ParseAction(name string, args []string) (Action, bool, error) {
 		ActionMoveWindowToFloating, ActionMoveWindowToTiling,
 		ActionFocusFloating, ActionFocusTiling, ActionSwitchFocusFloatingAndTiling,
 		ActionFullscreenWindow, ActionToggleWindowedFullscreen,
+		ActionSetWindowFullscreen, ActionUnsetWindowFullscreen, ActionSetWindowMaximizedToEdges, ActionUnsetWindowMaximizedToEdges, ActionSetWindowedFullscreen, ActionUnsetWindowedFullscreen, ActionFocusPanelNext, ActionFocusPanelPrevious, ActionToggleTouchpad,
 		ActionToggleOverview, ActionOpenOverview, ActionCloseOverview,
 		ActionToggleKeyboardShortcutsInhibit, ActionPowerOffMonitors, ActionPowerOnMonitors, ActionSuspend,
 		ActionScreenshotScreen, ActionScreenshotWindow, ActionScreenshot, ActionQuit, ActionShowHotkeyOverlay,
@@ -574,6 +584,7 @@ func IsSupportedAction(name string) bool {
 		ActionToggleWindowFloating, ActionMoveWindowToFloating, ActionMoveWindowToTiling,
 		ActionFocusFloating, ActionFocusTiling, ActionSwitchFocusFloatingAndTiling,
 		ActionFullscreenWindow, ActionToggleWindowedFullscreen,
+		ActionSetWindowFullscreen, ActionUnsetWindowFullscreen, ActionSetWindowMaximizedToEdges, ActionUnsetWindowMaximizedToEdges, ActionSetWindowedFullscreen, ActionUnsetWindowedFullscreen, ActionFocusPanelNext, ActionFocusPanelPrevious, ActionToggleTouchpad,
 		ActionToggleOverview, ActionOpenOverview, ActionCloseOverview,
 		ActionToggleKeyboardShortcutsInhibit, ActionPowerOffMonitors, ActionPowerOnMonitors, ActionSuspend,
 		ActionScreenshotScreen, ActionScreenshotWindow, ActionScreenshot, ActionQuit, ActionShowHotkeyOverlay,

@@ -121,6 +121,18 @@ func (c *Compositor) ToggleFullscreenWindow(id *uint64) bool {
 	return ok && c.SetFullscreen(window.ID, !window.Fullscreen)
 }
 
+// SetWindowFullscreenFor makes the window, or the active one, fullscreen or not.
+func (c *Compositor) SetWindowFullscreenFor(id *uint64, fullscreen bool) bool {
+	window, ok := c.windowActionSnapshot(id)
+	return ok && window.Fullscreen != fullscreen && c.SetFullscreen(window.ID, fullscreen)
+}
+
+// SetWindowedFullscreenFor is SetWindowFullscreenFor for windowed fullscreen.
+func (c *Compositor) SetWindowedFullscreenFor(id *uint64, fullscreen bool) bool {
+	window, ok := c.windowActionSnapshot(id)
+	return ok && window.WindowedFullscreen != fullscreen && c.SetWindowedFullscreen(window.ID, fullscreen)
+}
+
 // SetWindowedFullscreen changes the client's xdg fullscreen state while keeping
 // its ordinary workspace placement and size.
 func (c *Compositor) SetWindowedFullscreen(id uint64, fullscreen bool) bool {

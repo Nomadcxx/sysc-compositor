@@ -735,7 +735,7 @@ func allowedWhenLocked(binding bind.Binding) bool {
 func actionAllowedWhenLocked(name string) bool {
 	switch name {
 	case bind.ActionQuit, bind.ActionSuspend, bind.ActionPowerOffMonitors, bind.ActionPowerOnMonitors,
-		bind.ActionSwitchLayout, bind.ActionToggleKeyboardShortcutsInhibit:
+		bind.ActionSwitchLayout, bind.ActionToggleKeyboardShortcutsInhibit, bind.ActionToggleTouchpad:
 		return true
 	}
 	return false
@@ -1116,6 +1116,21 @@ func (c *Compositor) executeBindAction(action bind.Action) {
 		return
 	case bind.ActionSwitchFocusFloatingAndTiling:
 		c.SwitchFocusFloatingAndTiling()
+		return
+	case bind.ActionSetWindowFullscreen, bind.ActionUnsetWindowFullscreen:
+		c.SetWindowFullscreenFor(nil, action.Name == bind.ActionSetWindowFullscreen)
+		return
+	case bind.ActionSetWindowMaximizedToEdges, bind.ActionUnsetWindowMaximizedToEdges:
+		c.SetWindowMaximizedToEdgesFor(nil, action.Name == bind.ActionSetWindowMaximizedToEdges)
+		return
+	case bind.ActionSetWindowedFullscreen, bind.ActionUnsetWindowedFullscreen:
+		c.SetWindowedFullscreenFor(nil, action.Name == bind.ActionSetWindowedFullscreen)
+		return
+	case bind.ActionFocusPanelNext, bind.ActionFocusPanelPrevious:
+		c.FocusPanel(action.Name == bind.ActionFocusPanelNext)
+		return
+	case bind.ActionToggleTouchpad:
+		c.ToggleTouchpad()
 		return
 	case bind.ActionFullscreenWindow:
 		c.ToggleFullscreen()

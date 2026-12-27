@@ -28,6 +28,14 @@ func (c *Compositor) MaximizeWindowToEdges(id *uint64) bool {
 	})
 }
 
+// SetWindowMaximizedToEdgesFor maximizes the window, or the active one, to the
+// screen edges, or takes it back.
+func (c *Compositor) SetWindowMaximizedToEdgesFor(id *uint64, maximize bool) bool {
+	return c.applyWorkspaceAction(func(model *wm.Model) bool {
+		return model.SetMaximized(windowActionID(id), maximize)
+	})
+}
+
 func (c *Compositor) CenterColumn() bool {
 	return c.applyWorkspaceAction((*wm.Model).CenterColumn)
 }

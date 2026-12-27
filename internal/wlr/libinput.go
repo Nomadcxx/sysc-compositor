@@ -44,6 +44,21 @@ func (c *Compositor) setPointerConfig(p config.Pointers) {
 	}
 }
 
+// ToggleTouchpad turns every touchpad off, or back to what the config says.
+func (c *Compositor) ToggleTouchpad() {
+	c.touchpadsOff = !c.touchpadsOff
+	c.setPointerConfig(c.pointers)
+}
+
+// pointerPlan is planPointerSettings with the touchpad toggle applied.
+func (c *Compositor) pointerPlan(kind pointerKind, cfg config.PointerDevice, caps deviceCaps) []pointerSetting {
+	settings := planPointerSettings(kind, cfg, caps)
+	if kind == kindTouchpad && c.touchpadsOff {
+		settings[0].Value = "disabled" // send_events_set_mode always comes first
+	}
+	return settings
+}
+
 func (c *Compositor) applyPointerSettings(device *C.struct_wlr_input_device) {
 	key := unsafe.Pointer(device)
 	if c.pointerKinds == nil {
@@ -76,7 +91,7 @@ func (c *Compositor) applyPointerSettings(device *C.struct_wlr_input_device) {
 	case kindTrackball:
 		cfg = c.pointers.Trackball
 	}
-	for _, setting := range planPointerSettings(kind, cfg, caps) {
+	for _, setting := range c.pointerPlan(kind, cfg, caps) {
 		logLibinputStatus(handle, setting.Name, applyLibinputSetting(handle, setting))
 	}
 }

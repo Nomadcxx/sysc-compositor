@@ -479,6 +479,7 @@ func (h niriHandler) action(a ipc.Action) (ipc.Reply, func()) {
 	case "FocusWindow", "CloseWindow",
 		"FocusWindowInColumn", "FocusWindowDown", "FocusWindowUp", "FocusWindowPrevious",
 		"MoveWindowDown", "MoveWindowUp", "FullscreenWindow", "ToggleWindowedFullscreen",
+		"SetWindowFullscreen", "UnsetWindowFullscreen", "SetWindowMaximizedToEdges", "UnsetWindowMaximizedToEdges", "SetWindowedFullscreen", "UnsetWindowedFullscreen", "FocusPanelNext", "FocusPanelPrevious", "ToggleTouchpad",
 		"FocusColumnLeft", "FocusColumnRight", "FocusColumnFirst", "FocusColumnLast",
 		"MoveColumnLeft", "MoveColumnRight", "MoveColumnToFirst", "MoveColumnToLast",
 		"ConsumeWindowIntoColumn", "ExpelWindowFromColumn", "ConsumeOrExpelWindowLeft", "ConsumeOrExpelWindowRight",

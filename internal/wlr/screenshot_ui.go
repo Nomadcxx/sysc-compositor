@@ -410,7 +410,7 @@ func (c *Compositor) runShotBinding(binding bind.Binding) {
 		switch action.Name {
 		case bind.ActionQuit:
 			c.Quit(action.SkipConfirmation)
-		case bind.ActionPowerOffMonitors, bind.ActionPowerOnMonitors, bind.ActionSuspend:
+		case bind.ActionPowerOffMonitors, bind.ActionPowerOnMonitors, bind.ActionSuspend, bind.ActionToggleTouchpad:
 			c.executeBindAction(action)
 		case bind.ActionSetWindowWidth, bind.ActionSetColumnWidth:
 			c.setShotSize(action.Size, true)

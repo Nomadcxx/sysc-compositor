@@ -22,6 +22,9 @@ var Actions = slices.Concat(NiriActions, LaterActions)
 var LaterActions = []string{
 	"MoveWindowToNewWorkspaceBelow", "MoveWindowToNewWorkspaceAbove",
 	"MoveColumnToNewWorkspaceBelow", "MoveColumnToNewWorkspaceAbove",
+	"SetWindowFullscreen", "UnsetWindowFullscreen", "SetWindowMaximizedToEdges",
+	"UnsetWindowMaximizedToEdges", "SetWindowedFullscreen", "UnsetWindowedFullscreen",
+	"FocusPanelNext", "FocusPanelPrevious", "ToggleTouchpad",
 }
 
 // NiriActions is every niri-ipc 26.4.0 Action variant, in niri-ipc's order.
