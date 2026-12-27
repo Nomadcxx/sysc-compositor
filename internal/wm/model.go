@@ -118,6 +118,7 @@ type Model struct {
 	fullscreen   map[uint64]bool
 	windowedFull map[uint64]bool
 	urgent       map[uint64]bool
+	pinned       map[uint64]bool
 	// scratchpad is in the order its hidden windows come back.
 	scratchpad      []scratchWindow
 	sizeHints       map[uint64]windowSizeHints
@@ -169,6 +170,7 @@ type WindowSnapshot struct {
 	WorkspaceID        uint64
 	Column             uint32
 	Fullscreen         bool
+	Pinned             bool
 	WindowedFullscreen bool
 	IsUrgent           bool
 	Tile               layout.Placement
@@ -193,6 +195,7 @@ func New(workspaces ...WorkspaceConfig) *Model {
 		fullscreen:      map[uint64]bool{},
 		windowedFull:    map[uint64]bool{},
 		urgent:          map[uint64]bool{},
+		pinned:          map[uint64]bool{},
 		sizeHints:       map[uint64]windowSizeHints{},
 		nextWorkspaceID: 1,
 		workspaceConfig: append([]WorkspaceConfig(nil), workspaces...),
@@ -721,6 +724,9 @@ func (m *Model) RemapWindow(oldID, newID uint64, output string) bool {
 	if i := m.scratchIndex(oldID); i >= 0 {
 		m.scratchpad[i].id = newID
 	}
+	if m.pinned[oldID] {
+		m.pinned[newID] = true
+	}
 	m.DestroyWindow(oldID)
 	return m.MapWindow(newID, output)
 }
@@ -831,6 +837,7 @@ func (m *Model) RemoveWindow(id uint64) (uint64, bool) {
 func (m *Model) DestroyWindow(id uint64) {
 	m.RemoveWindow(id)
 	m.leaveScratchpad(id)
+	delete(m.pinned, id)
 	delete(m.resizedWindows, id)
 	delete(m.floatingWindows, id)
 	delete(m.fullscreenFloat, id)
@@ -991,7 +998,9 @@ func (m *Model) SetWindowFloating(id uint64, floating bool, bounds layout.Bounds
 			}
 		} else {
 			delete(m.floatingWindows, id)
-			m.leaveScratchpad(id) // tiling a window takes it out
+			// A tiled window is neither in a scratchpad nor pinned.
+			m.leaveScratchpad(id)
+			delete(m.pinned, id)
 		}
 		return true
 	}
@@ -1145,6 +1154,9 @@ func (m *Model) restoreFloatingAfterFullscreen(id uint64) {
 	m.syncFullscreenFloatingGeometry(id)
 	if m.SetWindowFloating(id, true, restore.bounds) {
 		delete(m.fullscreenFloat, id)
+	}
+	if out := m.outputs[m.windows[id].output]; m.pinned[id] && out != nil {
+		m.reconcile(out) // the active workspace may have changed meanwhile
 	}
 }
 
@@ -2263,8 +2275,8 @@ func (m *Model) Snapshot() Snapshot {
 				snapshot.Windows = append(snapshot.Windows, WindowSnapshot{
 					ID: placement.ID, Output: name, WorkspaceID: workspace.id,
 					Column: placement.Column, Fullscreen: placement.Fullscreen,
-					WindowedFullscreen: m.windowedFull[placement.ID],
-					IsUrgent:           m.urgent[placement.ID], Tile: placement,
+					WindowedFullscreen: m.windowedFull[placement.ID], Pinned: m.pinned[placement.ID],
+					IsUrgent: m.urgent[placement.ID], Tile: placement,
 				})
 			}
 		}
@@ -2283,6 +2295,7 @@ func (m *Model) reconcile(out *outputState) {
 	if out.active >= len(out.workspaces) {
 		out.active = len(out.workspaces) - 1
 	}
+	m.carryPinned(out)
 	// The empty workspace above the first one is kept, as Niri's
 	// clean_up_workspaces starts after it.
 	first := 0
@@ -2290,7 +2303,7 @@ func (m *Model) reconcile(out *outputState) {
 		first = 1
 	}
 	for i := len(out.workspaces) - 2; i >= first; i-- {
-		if i == out.active || out.workspaces[i].occupied() {
+		if i == out.active || m.inUse(out.workspaces[i]) {
 			continue
 		}
 		out.workspaces = append(out.workspaces[:i], out.workspaces[i+1:]...)
@@ -2298,15 +2311,15 @@ func (m *Model) reconcile(out *outputState) {
 			out.active--
 		}
 	}
-	if out.workspaces[len(out.workspaces)-1].occupied() {
+	if m.inUse(out.workspaces[len(out.workspaces)-1]) {
 		out.workspaces = append(out.workspaces, m.newWorkspace(out))
 	}
 	if m.keepsEmptyAboveFirst(out) {
 		switch {
-		case out.workspaces[0].occupied():
+		case m.inUse(out.workspaces[0]):
 			out.workspaces = slices.Insert(out.workspaces, 0, m.newWorkspace(out))
 			out.active++
-		case len(out.workspaces) == 2 && !out.workspaces[1].occupied():
+		case len(out.workspaces) == 2 && !m.inUse(out.workspaces[1]):
 			// Both are empty: one empty workspace is enough.
 			out.workspaces = out.workspaces[:1]
 			out.active = 0

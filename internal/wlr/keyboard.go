@@ -1067,6 +1067,9 @@ func (c *Compositor) executeBindAction(action bind.Action) {
 	case bind.ActionFocusMonitorNext:
 		c.FocusMonitorDirection("next")
 		return
+	case bind.ActionToggleWindowPinned:
+		c.ToggleWindowPinned(nil)
+		return
 	case bind.ActionToggleWindowFloating:
 		c.ToggleWindowFloating()
 		return

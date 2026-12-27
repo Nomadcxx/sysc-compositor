@@ -111,7 +111,9 @@ type Window struct {
 	IsUrgent    bool    `json:"is_urgent"`
 	// IsFullscreen reports that the window asked for the whole output. A
 	// shell can use it to get out of the way of a fullscreen window.
-	IsFullscreen   bool         `json:"is_fullscreen"`
+	IsFullscreen bool `json:"is_fullscreen"`
+	// IsPinned: the window shows on whichever workspace of its output is active.
+	IsPinned       bool         `json:"is_pinned"`
 	Layout         WindowLayout `json:"layout"`
 	FocusTimestamp *Timestamp   `json:"focus_timestamp"`
 }
@@ -667,7 +669,7 @@ func decodeAction(raw json.RawMessage) (Action, error) {
 		}
 		a.ColumnDisplay = *f.Display
 	case "SetWindowFullscreen", "UnsetWindowFullscreen", "SetWindowMaximizedToEdges", "UnsetWindowMaximizedToEdges", "SetWindowedFullscreen", "UnsetWindowedFullscreen",
-		"FullscreenWindow", "ToggleWindowedFullscreen", "ToggleWindowFloating", "MoveWindowToFloating", "MoveWindowToTiling",
+		"FullscreenWindow", "ToggleWindowedFullscreen", "ToggleWindowFloating", "ToggleWindowPinned", "MoveWindowToFloating", "MoveWindowToTiling",
 		"ConsumeOrExpelWindowLeft", "ConsumeOrExpelWindowRight":
 		var f struct {
 			ID *uint64 `json:"id"`
@@ -1132,7 +1134,7 @@ func EncodeRequest(r Request) []byte {
 			Display string `json:"display"`
 		}{a.ColumnDisplay}
 	case "SetWindowFullscreen", "UnsetWindowFullscreen", "SetWindowMaximizedToEdges", "UnsetWindowMaximizedToEdges", "SetWindowedFullscreen", "UnsetWindowedFullscreen",
-		"FullscreenWindow", "ToggleWindowedFullscreen", "ToggleWindowFloating", "MoveWindowToFloating", "MoveWindowToTiling",
+		"FullscreenWindow", "ToggleWindowedFullscreen", "ToggleWindowFloating", "ToggleWindowPinned", "MoveWindowToFloating", "MoveWindowToTiling",
 		"ConsumeOrExpelWindowLeft", "ConsumeOrExpelWindowRight",
 		"ToggleWindowUrgent", "SetWindowUrgent", "UnsetWindowUrgent":
 		body = struct {

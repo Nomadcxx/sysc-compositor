@@ -155,6 +155,7 @@ type WindowRule struct {
 	OpenOnOutput         *string
 	OpenOnWorkspace      *string
 	OpenFloating         *bool
+	OpenPinned           *bool
 	OpenFullscreen       *bool
 	OpenMaximized        *bool
 	OpenMaximizedToEdges *bool
@@ -194,6 +195,7 @@ type WindowRuleResult struct {
 	OpenOnOutput         *string
 	OpenOnWorkspace      *string
 	OpenFloating         *bool
+	OpenPinned           *bool
 	OpenFullscreen       *bool
 	OpenMaximized        *bool
 	OpenMaximizedToEdges *bool
@@ -329,6 +331,7 @@ func ResolveWindowRules(rules []WindowRule, appID, title string, state WindowSta
 		applyRuleValue(&result.OpenOnOutput, rule.OpenOnOutput)
 		applyRuleValue(&result.OpenOnWorkspace, rule.OpenOnWorkspace)
 		applyRuleValue(&result.OpenFloating, rule.OpenFloating)
+		applyRuleValue(&result.OpenPinned, rule.OpenPinned)
 		applyRuleValue(&result.OpenFullscreen, rule.OpenFullscreen)
 		applyRuleValue(&result.OpenMaximized, rule.OpenMaximized)
 		applyRuleValue(&result.OpenMaximizedToEdges, rule.OpenMaximizedToEdges)
@@ -383,8 +386,12 @@ func (r WindowRuleResult) LimitSize(minWidth, maxWidth, minHeight, maxHeight int
 }
 
 // OpensFloating is Niri's compute_open_floating: the rule decides when there is
-// one; otherwise a window with a parent and one of a fixed height float.
+// one; otherwise a window with a parent and one of a fixed height float. A
+// window that opens pinned floats too.
 func (r WindowRuleResult) OpensFloating(hasParent bool, minHeight, maxHeight int) bool {
+	if r.OpenPinned != nil && *r.OpenPinned {
+		return true
+	}
 	if r.OpenFloating != nil {
 		return *r.OpenFloating
 	}
@@ -735,13 +742,15 @@ func (c *Config) windowRule(node *document.Node) error {
 					rule.OpenOnWorkspace = &value[0]
 				}
 			}
-		case "open-floating", "open-fullscreen", "open-maximized", "open-maximized-to-edges", "open-focused":
+		case "open-floating", "open-pinned", "open-fullscreen", "open-maximized", "open-maximized-to-edges", "open-focused":
 			var value bool
 			value, err = boolArg(child)
 			if err == nil {
 				switch nodeName(child) {
 				case "open-floating":
 					rule.OpenFloating = &value
+				case "open-pinned":
+					rule.OpenPinned = &value
 				case "open-fullscreen":
 					rule.OpenFullscreen = &value
 				case "open-maximized":

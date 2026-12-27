@@ -217,7 +217,7 @@ func TestNiriFocusedWindowQuery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"Ok":{"FocusedWindow":{"id":9,"title":"Terminal","app_id":null,"pid":null,"workspace_id":null,"is_focused":true,"is_floating":false,"is_urgent":false,"is_fullscreen":false,"layout":{"pos_in_scrolling_layout":null,"tile_size":[0,0],"window_size":[0,0],"tile_pos_in_workspace_view":null,"window_offset_in_tile":[0,0]},"focus_timestamp":null}}}`
+	want := `{"Ok":{"FocusedWindow":{"id":9,"title":"Terminal","app_id":null,"pid":null,"workspace_id":null,"is_focused":true,"is_floating":false,"is_urgent":false,"is_fullscreen":false,"is_pinned":false,"layout":{"pos_in_scrolling_layout":null,"tile_size":[0,0],"window_size":[0,0],"tile_pos_in_workspace_view":null,"window_offset_in_tile":[0,0]},"focus_timestamp":null}}}`
 	if string(got) != want {
 		t.Fatalf("FocusedWindow = %s, want %s", got, want)
 	}
@@ -465,6 +465,7 @@ func TestNiriM6ActionsArePosted(t *testing.T) {
 		{`{"Action":{"SetColumnDisplay":{"display":"Tabbed"}}}`, "SetColumnDisplay", 0},
 		{`{"Action":{"FullscreenWindow":{"id":null}}}`, "FullscreenWindow", 0},
 		{`{"Action":{"ToggleWindowFloating":{"id":41}}}`, "ToggleWindowFloating", 0},
+		{`{"Action":{"ToggleWindowPinned":{"id":41}}}`, "ToggleWindowPinned", 0},
 		{`{"Action":{"SetWorkspaceName":{"name":"dev","workspace":null}}}`, "SetWorkspaceName", 7},
 		{`{"Action":{"MoveWindowToWorkspace":{"window_id":null,"reference":{"Name":"WORK"},"focus":true}}}`, "MoveWindowToWorkspace", 7},
 		{`{"Action":{"MoveWorkspaceToMonitor":{"output":"HDMI-A-1","reference":{"Name":"work"}}}}`, "MoveWorkspaceToMonitor", 7},

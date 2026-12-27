@@ -1283,6 +1283,24 @@ func (w *Workspace) SetColumnDisplay(display ColumnDisplay) bool {
 	return true
 }
 
+// HandOverFloating moves a floating window to target, which keeps its view, its
+// columns and, unless focus is set, its focused window.
+func (w *Workspace) HandOverFloating(target *Workspace, id uint64, focus bool) bool {
+	index := w.floatingIndexOf(id)
+	if index < 0 || target == nil || target == w {
+		return false
+	}
+	floating := w.floating[index]
+	floating.bounds = RemapFloatingBounds(w.bounds, target.bounds, floating.bounds)
+	floating.tile.floatingBounds = floating.bounds
+	w.RemoveWindow(id)
+	target.floating = append(target.floating, floating)
+	if focus {
+		target.focusedFloat, target.activeFloat = id, id
+	}
+	return true
+}
+
 // WindowOrder returns a copy of the strip's windows, flattened by column and tile.
 func (w *Workspace) WindowOrder() []uint64 {
 	order := make([]uint64, 0, len(w.floating))

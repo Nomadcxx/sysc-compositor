@@ -152,6 +152,7 @@ var actionExamples = []struct {
 	{"ToggleDebugTint", []string{"toggle-debug-tint"}, `{}`},
 	{"DebugToggleOpaqueRegions", []string{"debug-toggle-opaque-regions"}, `{}`},
 	{"DebugToggleDamage", []string{"debug-toggle-damage"}, `{}`},
+	{"ToggleWindowPinned", []string{"toggle-window-pinned", "--id=7"}, `{"id":7}`},
 	{"ToggleWindowFloating", []string{"toggle-window-floating", "--id=7"}, `{"id":7}`},
 	{"MoveWindowToFloating", []string{"move-window-to-floating", "--id=7"}, `{"id":7}`},
 	{"MoveWindowToTiling", []string{"move-window-to-tiling", "--id=7"}, `{"id":7}`},

@@ -182,6 +182,9 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 		geometry := view.geometry()
 		openedFloating = c.model.SetWindowFloating(view.id, true, layout.Bounds{Width: geometry.w, Height: geometry.h})
 	}
+	if result.OpenPinned != nil && *result.OpenPinned {
+		c.model.SetWindowPinned(view.id, true)
+	}
 	if clientFullscreen {
 		c.model.SetFullscreen(view.id, true)
 	}
@@ -589,6 +592,19 @@ func (c *Compositor) SetWindowFloating(id uint64, floating bool) bool {
 		return true
 	}
 	return false
+}
+
+// ToggleWindowPinned pins the window, or the active one, so that it shows on
+// every workspace of its output, or lets it go. A tiled window floats first.
+func (c *Compositor) ToggleWindowPinned(id *uint64) bool {
+	window, ok := c.windowActionSnapshot(id)
+	if !ok {
+		return false
+	}
+	if !window.Pinned && !window.Tile.Floating && !c.SetWindowFloating(window.ID, true) {
+		return false
+	}
+	return c.applyWorkspaceAction(func(m *wm.Model) bool { return m.SetWindowPinned(window.ID, !window.Pinned) })
 }
 
 // ToggleWindowFloating changes the active workspace window's layer.

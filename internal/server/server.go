@@ -501,6 +501,8 @@ func (s *Server) Run() error {
 						s.c.ToggleTouchpad()
 					case "ToggleWindowedFullscreen":
 						s.c.ToggleWindowedFullscreenWindow(action.WindowID)
+					case "ToggleWindowPinned":
+						s.c.ToggleWindowPinned(action.WindowID)
 					case "ToggleWindowFloating":
 						s.c.ToggleWindowFloatingFor(action.WindowID)
 					case "MoveWindowToFloating":
