@@ -47,7 +47,7 @@ func compositorOptions(cfg *config.Config, locale *config.Keyboard) wlr.Options 
 		},
 		ModKey: cfg.Input.ModKey, ModKeyNested: cfg.Input.ModKeyNested,
 		Layout:      wlr.LayoutFromConfig(cfg),
-		CursorTheme: cfg.Cursor.Theme, CursorSize: cfg.Cursor.Size, Binds: cfg.Binds,
+		CursorTheme: cfg.Cursor.Theme, CursorSize: cfg.Cursor.Size, Binds: cfg.Binds, Modes: cfg.Modes,
 		Overview: cfg.Overview, Gestures: cfg.Gestures, Animations: cfg.Animations, Blur: cfg.Blur,
 		Tablet:         cfg.Input.Tablet,
 		Pointers:       cfg.Input.Pointers,

@@ -38,6 +38,9 @@ type Config struct {
 	SwitchEvents SwitchEvents
 	Cursor       Cursor
 	Binds        []Binding
+	// Modes are the binds of each key mode, which stand in for Binds while
+	// switch-mode has it on.
+	Modes map[string][]Binding
 	// OverlayBinds is every bind in order, applied here or not, as the
 	// hotkey overlay lists them; HotkeyOverlay is its section.
 	OverlayBinds       []OverlayBind
@@ -696,7 +699,7 @@ var topLevel = map[string]bool{
 	"layout": true, "prefer-no-csd": true, "cursor": true, "screenshot-path": true,
 	"clipboard": true, "hotkey-overlay": true, "config-notification": true, "animations": true,
 	"blur": true, "gestures": true, "overview": true, "environment": true,
-	"xwayland-satellite": true, "scratchpad": true, "window-rule": true, "layer-rule": true, "binds": true,
+	"xwayland-satellite": true, "scratchpad": true, "mode": true, "window-rule": true, "layer-rule": true, "binds": true,
 	"switch-events": true, "debug": true, "workspace": true, "recent-windows": true,
 	"include": true,
 }
@@ -809,12 +812,17 @@ func decode(name string, nodes []*document.Node) (*Config, error) {
 			err = c.layerRule(n)
 		case "scratchpad":
 			err = c.scratchpad(n)
+		case "mode":
+			err = c.mode(n)
 		case "clipboard":
 			err = c.clipboard(n)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %s: %w", name, node, err)
 		}
+	}
+	if err := c.checkModes(); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return c, nil
 }
@@ -892,7 +900,7 @@ func expandIncludes(name string, nodes []*document.Node, stack map[string]bool, 
 
 func multipleTopLevelNodes(name string) bool {
 	switch name {
-	case "output", "spawn-at-startup", "spawn-sh-at-startup", "window-rule", "layer-rule", "workspace", "scratchpad", "include":
+	case "output", "spawn-at-startup", "spawn-sh-at-startup", "window-rule", "layer-rule", "workspace", "scratchpad", "mode", "include":
 		return true
 	default:
 		return false
@@ -2093,88 +2101,100 @@ func (c *Config) cursor(n *document.Node) error {
 	return nil
 }
 
-func (c *Config) binds(n *document.Node) error {
-	if err := childrenOnly(n); err != nil {
-		return err
-	}
+// bindSection is what one section of binds declares, by the chords it uses.
+type bindSection struct {
+	binds   []Binding
+	overlay []OverlayBind
+	niri    []string // the binds that run niri
+	chords  map[bind.Chord]struct{}
+}
+
+func parseBinds(nodes []*document.Node) (bindSection, error) {
 	var niriBinds []string
 	var parsed []Binding
 	var overlay []OverlayBind
-	overrides := make(map[bind.Chord]struct{}, len(n.Children))
-	for _, node := range n.Children {
+	overrides := make(map[bind.Chord]struct{}, len(nodes))
+	for _, node := range nodes {
 		chord, err := bind.ParseChord(nodeName(node))
 		if err != nil {
-			return fmt.Errorf("bind %q: %w", nodeName(node), err)
+			return bindSection{}, fmt.Errorf("bind %q: %w", nodeName(node), err)
 		}
 		if _, duplicate := overrides[chord]; duplicate {
-			return fmt.Errorf("duplicate bind %q", nodeName(node))
+			return bindSection{}, fmt.Errorf("duplicate bind %q", nodeName(node))
 		}
 		overrides[chord] = struct{}{}
 		if len(node.Arguments) != 0 {
-			return fmt.Errorf("bind %q takes no arguments", nodeName(node))
+			return bindSection{}, fmt.Errorf("bind %q takes no arguments", nodeName(node))
 		}
 		for key := range node.Properties {
 			switch key {
-			case "repeat", "cooldown-ms", "allow-when-locked", "allow-inhibiting", "hotkey-overlay-title":
+			case "repeat", "cooldown-ms", "allow-when-locked", "allow-inhibiting", "all-modes", "hotkey-overlay-title":
 			default:
-				return fmt.Errorf("bind %q: unexpected property `%s`", nodeName(node), key)
+				return bindSection{}, fmt.Errorf("bind %q: unexpected property `%s`", nodeName(node), key)
 			}
 		}
 		if len(node.Children) == 0 {
-			return fmt.Errorf("bind %q: expected at least one action", nodeName(node))
+			return bindSection{}, fmt.Errorf("bind %q: expected at least one action", nodeName(node))
 		}
 		entry, err := overlayBind(chord, node)
 		if err != nil {
-			return fmt.Errorf("bind %q: %w", nodeName(node), err)
+			return bindSection{}, fmt.Errorf("bind %q: %w", nodeName(node), err)
 		}
 		overlay = append(overlay, entry)
 		binding := Binding{Chord: chord, Repeat: true}
 		if property, ok := node.Properties["repeat"]; ok {
 			repeat, ok := property.Value.(bool)
 			if !ok {
-				return fmt.Errorf("bind %q: `repeat` must be boolean", nodeName(node))
+				return bindSection{}, fmt.Errorf("bind %q: `repeat` must be boolean", nodeName(node))
 			}
 			binding.Repeat = repeat
 		}
 		if property, ok := node.Properties["allow-when-locked"]; ok {
 			allow, ok := property.Value.(bool)
 			if !ok {
-				return fmt.Errorf("bind %q: `allow-when-locked` must be boolean", nodeName(node))
+				return bindSection{}, fmt.Errorf("bind %q: `allow-when-locked` must be boolean", nodeName(node))
 			}
 			binding.AllowWhenLocked = allow
 		}
 		if property, ok := node.Properties["cooldown-ms"]; ok {
 			ms, ok := property.Value.(int64)
 			if !ok || ms < 0 {
-				return fmt.Errorf("bind %q: `cooldown-ms` must be a non-negative integer", nodeName(node))
+				return bindSection{}, fmt.Errorf("bind %q: `cooldown-ms` must be a non-negative integer", nodeName(node))
 			}
 			binding.Cooldown = time.Duration(ms) * time.Millisecond
 		}
 		if property, ok := node.Properties["allow-inhibiting"]; ok {
 			allow, ok := property.Value.(bool)
 			if !ok {
-				return fmt.Errorf("bind %q: `allow-inhibiting` must be boolean", nodeName(node))
+				return bindSection{}, fmt.Errorf("bind %q: `allow-inhibiting` must be boolean", nodeName(node))
 			}
 			binding.IgnoresInhibit = !allow
+		}
+		if property, ok := node.Properties["all-modes"]; ok {
+			all, ok := property.Value.(bool)
+			if !ok {
+				return bindSection{}, fmt.Errorf("bind %q: `all-modes` must be boolean", nodeName(node))
+			}
+			binding.AllModes = all
 		}
 		for _, actionNode := range node.Children {
 			name := nodeName(actionNode)
 			if len(actionNode.Children) != 0 {
-				return fmt.Errorf("bind %q action %s: takes no child nodes", nodeName(node), name)
+				return bindSection{}, fmt.Errorf("bind %q action %s: takes no child nodes", nodeName(node), name)
 			}
 			if !bind.IsSupportedAction(name) {
-				return fmt.Errorf("bind %q: unexpected action `%s`", nodeName(node), name)
+				return bindSection{}, fmt.Errorf("bind %q: unexpected action `%s`", nodeName(node), name)
 			}
 			args, err := actionArgs(actionNode)
 			if err != nil {
-				return fmt.Errorf("bind %q action %s: %w", nodeName(node), name, err)
+				return bindSection{}, fmt.Errorf("bind %q action %s: %w", nodeName(node), name, err)
 			}
 			if runsNiri(name, args) && !slices.Contains(niriBinds, nodeName(node)) {
 				niriBinds = append(niriBinds, nodeName(node))
 			}
 			action, _, err := bind.ParseAction(name, args)
 			if err != nil {
-				return fmt.Errorf("bind %q action %s: %w", nodeName(node), name, err)
+				return bindSection{}, fmt.Errorf("bind %q action %s: %w", nodeName(node), name, err)
 			}
 			switch name {
 			case bind.ActionMoveColumnToWorkspace, bind.ActionMoveWindowToWorkspace,
@@ -2183,11 +2203,11 @@ func (c *Config) binds(n *document.Node) error {
 				bind.ActionMoveWindowToNewWorkspaceBelow, bind.ActionMoveWindowToNewWorkspaceAbove, bind.ActionMoveColumnToNewWorkspaceBelow, bind.ActionMoveColumnToNewWorkspaceAbove:
 				for key, property := range actionNode.Properties {
 					if key != "focus" {
-						return fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)
+						return bindSection{}, fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)
 					}
 					focus, ok := property.Value.(bool)
 					if !ok {
-						return fmt.Errorf("bind %q action %s: `focus` must be boolean", nodeName(node), name)
+						return bindSection{}, fmt.Errorf("bind %q action %s: `focus` must be boolean", nodeName(node), name)
 					}
 					action.Focus = focus
 				}
@@ -2196,25 +2216,25 @@ func (c *Config) binds(n *document.Node) error {
 				for key, property := range actionNode.Properties {
 					value, ok := property.Value.(bool)
 					if !ok {
-						return fmt.Errorf("bind %q action %s: `%s` must be boolean", nodeName(node), name, key)
+						return bindSection{}, fmt.Errorf("bind %q action %s: `%s` must be boolean", nodeName(node), name, key)
 					}
 					switch key {
 					case "write-to-disk":
 						if name == bind.ActionScreenshot {
-							return fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)
+							return bindSection{}, fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)
 						}
 						action.WriteToDisk = value
 					case "show-pointer":
 						action.ShowPointer = value
 					default:
-						return fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)
+						return bindSection{}, fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)
 					}
 				}
 			case bind.ActionDoScreenTransition:
 				for key, property := range actionNode.Properties {
 					value, ok := property.Value.(int64)
 					if key != "delay-ms" || !ok || value < 0 || value > 65535 {
-						return fmt.Errorf("bind %q action %s: invalid delay-ms", nodeName(node), name)
+						return bindSection{}, fmt.Errorf("bind %q action %s: invalid delay-ms", nodeName(node), name)
 					}
 					delay := uint16(value)
 					action.DelayMS = &delay
@@ -2223,13 +2243,13 @@ func (c *Config) binds(n *document.Node) error {
 				for key, property := range actionNode.Properties {
 					value, ok := property.Value.(bool)
 					if key != "skip-confirmation" || !ok {
-						return fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)
+						return bindSection{}, fmt.Errorf("bind %q action %s: unexpected property `%s`", nodeName(node), name, key)
 					}
 					action.SkipConfirmation = value
 				}
 			default:
 				if err := argumentsOnly(actionNode); err != nil {
-					return fmt.Errorf("bind %q action %s: %w", nodeName(node), name, err)
+					return bindSection{}, fmt.Errorf("bind %q action %s: %w", nodeName(node), name, err)
 				}
 			}
 			binding.Actions = append(binding.Actions, action)
@@ -2238,6 +2258,18 @@ func (c *Config) binds(n *document.Node) error {
 			parsed = append(parsed, binding)
 		}
 	}
+	return bindSection{binds: parsed, overlay: overlay, niri: niriBinds, chords: overrides}, nil
+}
+
+func (c *Config) binds(n *document.Node) error {
+	if err := childrenOnly(n); err != nil {
+		return err
+	}
+	section, err := parseBinds(n.Children)
+	if err != nil {
+		return err
+	}
+	parsed, overlay, niriBinds, overrides := section.binds, section.overlay, section.niri, section.chords
 	kept := c.Binds[:0]
 	for _, binding := range c.Binds {
 		if _, replaced := overrides[binding.Chord]; !replaced {

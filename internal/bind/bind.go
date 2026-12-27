@@ -51,6 +51,8 @@ type Action struct {
 	Index         int
 	ColumnDisplay string
 	Output        string
+	// Mode is the key mode of switch-mode.
+	Mode string
 	// Scratchpad names the scratchpad of its two actions; empty is the unnamed one.
 	Scratchpad string
 	Focus      bool
@@ -86,10 +88,15 @@ type Binding struct {
 	// IgnoresInhibit keeps the bind working while the focused surface
 	// inhibits shortcuts (Niri's allow-inhibiting=false).
 	IgnoresInhibit bool
+	// AllModes keeps a general bind working while a key mode is on.
+	AllModes bool
 	// Cooldown is Niri's cooldown-ms: the bind runs at most once per
 	// Cooldown; zero means no limit.
 	Cooldown time.Duration
 }
+
+// DefaultMode is the key mode of the general binds.
+const DefaultMode = "default"
 
 const (
 	ActionDoScreenTransition             = "do-screen-transition"
@@ -159,6 +166,7 @@ const (
 	ActionFocusPanelPrevious             = "focus-panel-previous"
 	ActionToggleTouchpad                 = "toggle-touchpad"
 	ActionMoveWindowToScratchpad         = "move-window-to-scratchpad"
+	ActionSwitchMode                     = "switch-mode"
 	ActionToggleWindowPinned             = "toggle-window-pinned"
 	ActionToggleScratchpad               = "toggle-scratchpad"
 	ActionSetWorkspaceName               = "set-workspace-name"
@@ -448,6 +456,12 @@ func ParseAction(name string, args []string) (Action, bool, error) {
 		}
 		action.Focus = true
 		return action, true, nil
+	case ActionSwitchMode:
+		if len(args) != 1 || args[0] == "" {
+			return Action{}, true, fmt.Errorf("%s takes one mode name", name)
+		}
+		action.Mode = args[0]
+		return action, true, nil
 	case ActionMoveWindowToScratchpad, ActionToggleScratchpad:
 		if len(args) > 1 || len(args) == 1 && args[0] == "" {
 			return Action{}, true, fmt.Errorf("%s takes at most one scratchpad name", name)
@@ -602,7 +616,7 @@ func IsSupportedAction(name string) bool {
 		ActionToggleKeyboardShortcutsInhibit, ActionPowerOffMonitors, ActionPowerOnMonitors, ActionSuspend,
 		ActionScreenshotScreen, ActionScreenshotWindow, ActionScreenshot, ActionQuit, ActionShowHotkeyOverlay,
 		ActionSetDynamicCastWindow, ActionSetDynamicCastMonitor, ActionClearDynamicCastTarget,
-		ActionSetWorkspaceName, ActionUnsetWorkspaceName, ActionMoveWindowToScratchpad, ActionToggleScratchpad,
+		ActionSetWorkspaceName, ActionUnsetWorkspaceName, ActionSwitchMode, ActionMoveWindowToScratchpad, ActionToggleScratchpad,
 		ActionMoveWindowToWorkspace, ActionMoveWindowToWorkspaceDown, ActionMoveWindowToWorkspaceUp,
 		ActionMoveColumnToWorkspace, ActionMoveColumnToWorkspaceDown, ActionMoveColumnToWorkspaceUp,
 		ActionMoveWindowToNewWorkspaceBelow, ActionMoveWindowToNewWorkspaceAbove, ActionMoveColumnToNewWorkspaceBelow, ActionMoveColumnToNewWorkspaceAbove,

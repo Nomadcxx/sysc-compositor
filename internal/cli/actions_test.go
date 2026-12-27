@@ -96,6 +96,7 @@ var actionExamples = []struct {
 	{"FocusPanelPrevious", []string{"focus-panel-previous"}, `{}`},
 	{"ToggleTouchpad", []string{"toggle-touchpad"}, `{}`},
 	{"MoveWindowToScratchpad", []string{"move-window-to-scratchpad", "--id=7", "term"}, `{"id":7,"name":"term"}`},
+	{"SwitchMode", []string{"switch-mode", "resize"}, `{"name":"resize"}`},
 	{"ToggleScratchpad", []string{"toggle-scratchpad"}, `{"name":null}`},
 	{"MoveWindowToNewWorkspaceBelow", []string{"move-window-to-new-workspace-below"}, `{"reference":null,"focus":true}`},
 	{"MoveWindowToNewWorkspaceAbove", []string{"move-window-to-new-workspace-above", "--focus", "false", "2"}, `{"reference":{"Index":2},"focus":false}`},

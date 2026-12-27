@@ -445,8 +445,11 @@ type Compositor struct {
 	// post carries work from other goroutines onto the compositor thread.
 	post postQueue
 
-	model         *wm.Model
-	bindings      []bind.Binding
+	model    *wm.Model
+	bindings []bind.Binding
+	// mode is the key mode that is on, empty for the general binds.
+	mode          string
+	modeBindings  map[string][]bind.Binding
 	windowRules   []config.WindowRule
 	layerRules    []config.LayerRule
 	modKey        bind.Modifier
@@ -488,15 +491,17 @@ type Options struct {
 	Workspaces   []wm.WorkspaceConfig
 	WindowRules  []config.WindowRule
 	Scratchpads  []config.Scratchpad
-	LayerRules   []config.LayerRule
-	Overview     config.Overview
-	Gestures     config.Gestures
-	Animations   config.Animations
-	Blur         config.Blur
-	Tablet       config.Tablet
-	Pointers     config.Pointers
-	Touch        config.Touch
-	PreferNoCSD  bool
+	// Modes are the binds of each key mode.
+	Modes       map[string][]bind.Binding
+	LayerRules  []config.LayerRule
+	Overview    config.Overview
+	Gestures    config.Gestures
+	Animations  config.Animations
+	Blur        config.Blur
+	Tablet      config.Tablet
+	Pointers    config.Pointers
+	Touch       config.Touch
+	PreferNoCSD bool
 	// DisablePrimarySelection hides the primary selection from new clients.
 	DisablePrimarySelection bool
 	// Outputs are the config's output sections; the first match wins.
@@ -660,10 +665,7 @@ func NewWith(opts Options) (*Compositor, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.bindings = append([]bind.Binding(nil), opts.Binds...)
-	for i := range c.bindings {
-		c.bindings[i].Chord = c.bindings[i].Chord.ResolveMod(c.modKey)
-	}
+	c.configureBinds(opts)
 	c.configureSwitcher(*opts.RecentWindows)
 
 	c.renderer = (*C.struct_wlr_renderer)(c.createConfiguredRenderer())
@@ -904,10 +906,7 @@ func (c *Compositor) Reconfigure(opts Options) error {
 
 	c.stopKeyboardRepeat()
 	c.modKey = modKey
-	c.bindings = slices.Clone(opts.Binds)
-	for i := range c.bindings {
-		c.bindings[i].Chord = c.bindings[i].Chord.ResolveMod(c.modKey)
-	}
+	c.configureBinds(opts)
 	c.layoutOptions = *opts.Layout
 	c.model.SetPresetSizes(opts.Layout.PresetColumnWidths, opts.Layout.PresetWindowHeights)
 	c.model.SetDefaultColumnDisplay(opts.Layout.DefaultColumnDisplay)

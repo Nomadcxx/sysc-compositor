@@ -713,6 +713,9 @@ func (c *Compositor) matchKeyBinding(keycode uint32) (bind.Binding, bool) {
 		}
 		return binding, true
 	}
+	if c.mode != "" && !c.sessionLocked && modifiers == 0 && !c.shortcutsInhibited() && c.keysymIs(keycode, "Escape") {
+		return leaveModeBinding, true
+	}
 	return bind.Binding{}, false
 }
 
@@ -853,6 +856,9 @@ func (c *Compositor) executeBindAction(action bind.Action) {
 		return
 	}
 	switch action.Name {
+	case bind.ActionSwitchMode:
+		c.SwitchMode(action.Mode)
+		return
 	case bind.ActionSwitchLayout:
 		index := uint8(action.Index)
 		c.SwitchLayout(action.LayoutTarget, &index)

@@ -451,6 +451,7 @@ func TestNiriM6ActionsArePosted(t *testing.T) {
 		{`{"Action":{"UnsetWindowedFullscreen":{"id":null}}}`, "UnsetWindowedFullscreen", 0},
 		{`{"Action":{"FocusPanelNext":{}}}`, "FocusPanelNext", 0},
 		{`{"Action":{"ToggleTouchpad":{}}}`, "ToggleTouchpad", 0},
+		{`{"Action":{"SwitchMode":{"name":"resize"}}}`, "SwitchMode", 0},
 		{`{"Action":{"ToggleScratchpad":{"name":"term"}}}`, "ToggleScratchpad", 0},
 		{`{"Action":{"MoveWindowToScratchpad":{"id":41,"name":null}}}`, "MoveWindowToScratchpad", 0},
 		{`{"Action":{"MoveColumnToNewWorkspaceBelow":{"reference":{"Name":"work"},"focus":false}}}`, "MoveColumnToNewWorkspaceBelow", 7},

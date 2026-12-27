@@ -194,7 +194,7 @@ func (c *Compositor) keyBindings(modifiers bind.Modifiers) []bind.Binding {
 	open := c.switcher.isOpen()
 	var binds []bind.Binding
 	if !open {
-		binds = append(binds, c.bindings...)
+		binds = append(binds, c.modeBinds()...)
 	}
 	if open || !c.recentWindows.Off {
 		binds = append(binds, c.mruBindings...)

@@ -307,6 +307,7 @@ type Action struct {
 	ShowPointer      bool        // Screenshot, ScreenshotScreen, ScreenshotWindow
 	Path             *string     // ScreenshotScreen, ScreenshotWindow
 	CastOutput       *string     // SetDynamicCastMonitor: nil means focused output
+	Mode             string      // SwitchMode
 	Scratchpad       *string     // MoveWindowToScratchpad, ToggleScratchpad: nil means the unnamed one
 	SessionID        uint64      // StopCast
 }
@@ -823,6 +824,14 @@ func decodeAction(raw json.RawMessage) (Action, error) {
 			return Action{}, ErrParse
 		}
 		a.WindowID, a.Scratchpad = f.ID, f.Name
+	case "SwitchMode":
+		var f struct {
+			Name *string `json:"name"`
+		}
+		if err := strict(body, &f); err != nil || f.Name == nil || *f.Name == "" {
+			return Action{}, ErrParse
+		}
+		a.Mode = *f.Name
 	case "ToggleScratchpad":
 		var f struct {
 			Name *string `json:"name"`
@@ -1207,6 +1216,10 @@ func EncodeRequest(r Request) []byte {
 			ID   *uint64 `json:"id"`
 			Name *string `json:"name"`
 		}{a.WindowID, a.Scratchpad}
+	case "SwitchMode":
+		body = struct {
+			Name string `json:"name"`
+		}{a.Mode}
 	case "ToggleScratchpad":
 		body = struct {
 			Name *string `json:"name"`
