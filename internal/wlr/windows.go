@@ -738,6 +738,12 @@ func (c *Compositor) MoveColumnToWorkspace(workspaceID uint64, follow bool) bool
 	return c.applyWorkspaceMove(true, follow)
 }
 
+// MoveToNewWorkspace moves the focused window or column to a workspace added
+// beside the referenced one; 0 is the active workspace.
+func (c *Compositor) MoveToNewWorkspace(referenceID uint64, column, below, follow bool) bool {
+	return c.model != nil && c.applyWorkspaceMove(c.model.MoveToNewWorkspace(referenceID, column, below, follow), follow)
+}
+
 func (c *Compositor) MoveWindowToWorkspaceDown(follow bool) bool {
 	return c.model != nil && c.applyWorkspaceMove(c.model.MoveWindowToWorkspaceDown(follow), follow)
 }

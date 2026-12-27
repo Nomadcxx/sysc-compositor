@@ -404,7 +404,7 @@ func TestNamesMatchNiri(t *testing.T) {
 	for _, tc := range []struct {
 		enum string
 		got  []string
-	}{{"Request", Requests}, {"Action", Actions}} {
+	}{{"Request", Requests}, {"Action", NiriActions}} {
 		want := enumVariants(t, string(src), tc.enum)
 		if !reflect.DeepEqual(tc.got, want) {
 			t.Errorf("%s: ours %d names, niri-ipc %d; ours %v\nniri-ipc %v", tc.enum, len(tc.got), len(want), tc.got, want)

@@ -526,7 +526,7 @@ func (h niriHandler) action(a ipc.Action) (ipc.Reply, func()) {
 		"MoveColumnRightOrToMonitorRight", "MoveColumnToIndex", "MoveWindowDownOrToWorkspaceDown",
 		"MoveWindowUpOrToWorkspaceUp", "SwapWindowLeft", "SwapWindowRight":
 		return h.windowAction(a, 0)
-	case "MoveWorkspaceToIndex":
+	case "MoveWorkspaceToIndex", "MoveWindowToNewWorkspaceBelow", "MoveWindowToNewWorkspaceAbove", "MoveColumnToNewWorkspaceBelow", "MoveColumnToNewWorkspaceAbove":
 		if a.Workspace == nil {
 			return h.windowAction(a, 0)
 		}

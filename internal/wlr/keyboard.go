@@ -969,6 +969,18 @@ func (c *Compositor) executeBindAction(action bind.Action) {
 			c.MoveColumnToWorkspace(workspaceID, action.Focus)
 		}
 		return
+	case bind.ActionMoveWindowToNewWorkspaceBelow, bind.ActionMoveWindowToNewWorkspaceAbove, bind.ActionMoveColumnToNewWorkspaceBelow, bind.ActionMoveColumnToNewWorkspaceAbove:
+		var reference uint64
+		if action.WorkspaceIndex != 0 || action.WorkspaceName != "" {
+			var ok bool
+			if reference, ok = c.workspaceIDForBind(action.WorkspaceIndex, action.WorkspaceName); !ok {
+				return
+			}
+		}
+		column := action.Name == bind.ActionMoveColumnToNewWorkspaceBelow || action.Name == bind.ActionMoveColumnToNewWorkspaceAbove
+		below := action.Name == bind.ActionMoveWindowToNewWorkspaceBelow || action.Name == bind.ActionMoveColumnToNewWorkspaceBelow
+		c.MoveToNewWorkspace(reference, column, below, action.Focus)
+		return
 	case bind.ActionMoveWindowToMonitor:
 		c.MoveWindowToMonitor(nil, action.Output)
 		return

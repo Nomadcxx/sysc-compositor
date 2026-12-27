@@ -1,5 +1,7 @@
 package ipc
 
+import "slices"
+
 // Requests is every niri-ipc 26.4.0 Request variant, in niri-ipc's order.
 var Requests = []string{
 	"Version", "Outputs", "Workspaces", "Windows", "Layers", "KeyboardLayouts", "FocusedOutput",
@@ -13,8 +15,17 @@ var OutputActions = []string{
 	"Hdr",
 }
 
-// Actions is every niri-ipc 26.4.0 Action variant, in niri-ipc's order.
-var Actions = []string{
+// Actions is every action we take: niri-ipc 26.4.0's, then LaterActions.
+var Actions = slices.Concat(NiriActions, LaterActions)
+
+// LaterActions are the actions niri added after 26.04, under its names.
+var LaterActions = []string{
+	"MoveWindowToNewWorkspaceBelow", "MoveWindowToNewWorkspaceAbove",
+	"MoveColumnToNewWorkspaceBelow", "MoveColumnToNewWorkspaceAbove",
+}
+
+// NiriActions is every niri-ipc 26.4.0 Action variant, in niri-ipc's order.
+var NiriActions = []string{
 	"Quit", "PowerOffMonitors", "PowerOnMonitors", "Spawn", "SpawnSh", "DoScreenTransition",
 	"Screenshot", "ScreenshotScreen", "ScreenshotWindow", "ToggleKeyboardShortcutsInhibit",
 	"CloseWindow", "FullscreenWindow", "ToggleWindowedFullscreen", "FocusWindow",
