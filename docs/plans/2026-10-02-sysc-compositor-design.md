@@ -239,7 +239,7 @@ Unknown events are not our problem (we emit; clients ignore). We must emit every
 Niri's later additions, which `ipc.LaterActions` lists: `move-window-to-new-workspace-below`/`-above` and
 `move-column-to-new-workspace-below`/`-above`, with an optional workspace reference and `focus`.
 `set-`/`unset-window-fullscreen`, `-window-maximized-to-edges` and `-windowed-fullscreen`, `focus-panel-next`/`-previous`
-and `toggle-touchpad`. Beyond Niri: `toggle-window-pinned`, `move-window-to-scratchpad` and `toggle-scratchpad`; a hidden window is listed
+and `toggle-touchpad`. Beyond Niri: `switch-mode` (key modes: `mode "NAME" { binds }`, `all-modes=true` on a general bind), `toggle-window-pinned`, `move-window-to-scratchpad` and `toggle-scratchpad`; a hidden window is listed
 over IPC with no workspace, and tiling a window takes it out. Niri's `TouchpadToggled` event is not sent: niri-ipc 26.4.0 clients do not know it.
 
 Implement the full enum. Until a given action exists, the socket still **decodes** it and replies `Err` with a stable string (`unimplemented: ToggleDebugTint`). Binds in a loaded config that map to unimplemented actions fail `niri validate` or warn at reload — prefer **validate error** once the parser knows the action name, so a config cannot silently no-op.

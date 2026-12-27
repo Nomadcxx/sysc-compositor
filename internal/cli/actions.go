@@ -78,7 +78,7 @@ func parseAction(args []string) (ipc.Action, error) {
 	case "SetWorkspaceName":
 		allowed = "workspace"
 		minArgs, maxArgs = 1, 1
-	case "UnsetWorkspaceName", "SetDynamicCastMonitor", "ToggleScratchpad":
+	case "UnsetWorkspaceName", "SetDynamicCastMonitor", "ToggleScratchpad", "SwitchMode":
 		maxArgs = 1
 	case "MoveWindowToScratchpad":
 		allowed = "id"
@@ -243,6 +243,11 @@ func parseAction(args []string) (ipc.Action, error) {
 				}
 			}
 		}
+	case "SwitchMode":
+		if len(positional) != 1 || positional[0] == "" {
+			return ipc.Action{}, errors.New("switch-mode takes one mode name")
+		}
+		a.Mode = positional[0]
 	case "MoveWindowToScratchpad", "ToggleScratchpad":
 		if len(positional) > 0 {
 			a.Scratchpad = &positional[0]

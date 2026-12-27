@@ -375,6 +375,8 @@ func (s *Server) Run() error {
 						s.c.OpenOverview()
 					case "SetDynamicCastWindow":
 						s.c.SetDynamicCastWindow(action.WindowID)
+					case "SwitchMode":
+						s.c.SwitchMode(action.Mode)
 					case "MoveWindowToScratchpad", "ToggleScratchpad":
 						name := ""
 						if action.Scratchpad != nil {
