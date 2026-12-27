@@ -3,6 +3,7 @@ package wlr
 import (
 	"testing"
 
+	"github.com/Nomadcxx/sysc-compositor/internal/config"
 	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 	"github.com/Nomadcxx/sysc-compositor/internal/wlr/testclient"
 )
@@ -10,10 +11,18 @@ import (
 // TestDragResizeFollowsThePointer: a resize by pointer animates nothing, as
 // in Niri, and the edge across from the dragged one stays where it is while
 // the client has yet to draw at the new size.
+// The tile the drag resizes holds the window's border.
 func TestDragResizeFollowsThePointer(t *testing.T) {
+	t.Run("without a border", func(t *testing.T) { testDragResize(t, config.BorderRule{Off: true}) })
+	width := 6.0
+	t.Run("with a border", func(t *testing.T) { testDragResize(t, config.BorderRule{On: true, Width: &width}) })
+}
+
+func testDragResize(t *testing.T, border config.BorderRule) {
 	animations := laptopAnimations()
 	animations.WindowOpen.Off = true
-	c := newNestedWith(t, Options{Animations: animations})
+	c := newNestedWith(t, Options{Animations: animations, WindowRules: []config.WindowRule{
+		{Decorations: config.Decorations{Border: border}}}})
 	runTouchClients(t, c, 2, func(clients []*testclient.ToplevelClient, views []*toplevelView) {
 		view, neighbour := views[0], views[1]
 		var pointer *fakePointer
@@ -83,6 +92,9 @@ func TestDragResizeFollowsThePointer(t *testing.T) {
 		var right, width int
 		onCompositor(t, c, func() {
 			c.animationConfig.Off = false
+			if got := view.borderWidth() > 0; got != border.On {
+				t.Fatalf("the window has a border: %v, want %v", got, border.On)
+			}
 			x, y := view.treePosition()
 			geometry := view.geometry()
 			right, width = x+geometry.w, geometry.w
