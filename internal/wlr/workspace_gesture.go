@@ -125,8 +125,8 @@ func (c *Compositor) presentWorkspaceSwitch() {
 	for _, window := range snapshot.Windows {
 		offset, switching := c.model.WorkspaceRenderOffset(window.Output)
 		view := views[window.ID]
-		if !switching || view == nil {
-			continue
+		if !switching || view == nil || window.Pinned && window.Tile.Floating {
+			continue // a pinned window stays put
 		}
 		steps := float64(position[window.WorkspaceID]-active[window.Output]) - offset
 		shown := math.Abs(steps) <= 1 && window.Tile.Visible

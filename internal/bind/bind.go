@@ -159,6 +159,7 @@ const (
 	ActionFocusPanelPrevious             = "focus-panel-previous"
 	ActionToggleTouchpad                 = "toggle-touchpad"
 	ActionMoveWindowToScratchpad         = "move-window-to-scratchpad"
+	ActionToggleWindowPinned             = "toggle-window-pinned"
 	ActionToggleScratchpad               = "toggle-scratchpad"
 	ActionSetWorkspaceName               = "set-workspace-name"
 	ActionUnsetWorkspaceName             = "unset-workspace-name"
@@ -390,7 +391,7 @@ func ParseAction(name string, args []string) (Action, bool, error) {
 		ActionConsumeOrExpelWindowLeft, ActionConsumeOrExpelWindowRight,
 		ActionToggleColumnTabbedDisplay, ActionFocusWindowDown, ActionFocusWindowUp,
 		ActionFocusWindowPrevious,
-		ActionMoveWindowDown, ActionMoveWindowUp, ActionToggleWindowFloating,
+		ActionMoveWindowDown, ActionMoveWindowUp, ActionToggleWindowFloating, ActionToggleWindowPinned,
 		ActionMoveWindowToFloating, ActionMoveWindowToTiling,
 		ActionFocusFloating, ActionFocusTiling, ActionSwitchFocusFloatingAndTiling,
 		ActionFullscreenWindow, ActionToggleWindowedFullscreen,
@@ -593,7 +594,7 @@ func IsSupportedAction(name string) bool {
 		ActionToggleColumnTabbedDisplay, ActionSetColumnDisplay, ActionFocusWindowInColumn,
 		ActionFocusWindowDown, ActionFocusWindowUp, ActionFocusWindowPrevious,
 		ActionMoveWindowDown, ActionMoveWindowUp,
-		ActionToggleWindowFloating, ActionMoveWindowToFloating, ActionMoveWindowToTiling,
+		ActionToggleWindowPinned, ActionToggleWindowFloating, ActionMoveWindowToFloating, ActionMoveWindowToTiling,
 		ActionFocusFloating, ActionFocusTiling, ActionSwitchFocusFloatingAndTiling,
 		ActionFullscreenWindow, ActionToggleWindowedFullscreen,
 		ActionSetWindowFullscreen, ActionUnsetWindowFullscreen, ActionSetWindowMaximizedToEdges, ActionUnsetWindowMaximizedToEdges, ActionSetWindowedFullscreen, ActionUnsetWindowedFullscreen, ActionFocusPanelNext, ActionFocusPanelPrevious, ActionToggleTouchpad,

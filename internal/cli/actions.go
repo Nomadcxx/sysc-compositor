@@ -56,7 +56,7 @@ func parseAction(args []string) (ipc.Action, error) {
 		"CloseWindow", "FullscreenWindow", "ToggleWindowedFullscreen", "FocusWindow",
 		"ConsumeOrExpelWindowLeft", "ConsumeOrExpelWindowRight", "CenterWindow", "ResetWindowHeight",
 		"SwitchPresetWindowWidth", "SwitchPresetWindowWidthBack", "SwitchPresetWindowHeight", "SwitchPresetWindowHeightBack",
-		"MaximizeWindowToEdges", "ToggleWindowFloating", "MoveWindowToFloating", "MoveWindowToTiling",
+		"MaximizeWindowToEdges", "ToggleWindowFloating", "ToggleWindowPinned", "MoveWindowToFloating", "MoveWindowToTiling",
 		"ToggleWindowRuleOpacity", "SetDynamicCastWindow", "ToggleWindowUrgent", "SetWindowUrgent", "UnsetWindowUrgent":
 		allowed = "id"
 	case "FocusWindowInColumn", "FocusColumn", "MoveColumnToIndex", "SetColumnDisplay", "FocusWorkspace", "FocusMonitor", "MoveColumnToMonitor", "SetColumnWidth", "SwitchLayout":

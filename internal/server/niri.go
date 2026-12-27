@@ -253,7 +253,7 @@ func toNiriWindow(window wlr.WindowInfo, tile wm.WindowSnapshot, output ipc.Outp
 	result := ipc.Window{
 		ID: window.ID, Title: clonePointer(window.Title), AppID: clonePointer(window.AppID),
 		IsFocused: window.IsFocused, IsFloating: tile.Tile.Floating,
-		IsUrgent: tile.IsUrgent, IsFullscreen: tile.Fullscreen,
+		IsUrgent: tile.IsUrgent, IsFullscreen: tile.Fullscreen, IsPinned: tile.Pinned,
 		Layout: ipc.WindowLayout{
 			TileSize:   [2]float64{float64(tile.Tile.Width), float64(tile.Tile.Height)},
 			WindowSize: [2]int32{int32(window.Width), int32(window.Height)},
@@ -487,7 +487,7 @@ func (h niriHandler) action(a ipc.Action) (ipc.Reply, func()) {
 		"MoveColumnLeft", "MoveColumnRight", "MoveColumnToFirst", "MoveColumnToLast",
 		"ConsumeWindowIntoColumn", "ExpelWindowFromColumn", "ConsumeOrExpelWindowLeft", "ConsumeOrExpelWindowRight",
 		"ToggleColumnTabbedDisplay", "SetColumnDisplay",
-		"ToggleWindowFloating", "MoveWindowToFloating", "MoveWindowToTiling",
+		"ToggleWindowFloating", "ToggleWindowPinned", "MoveWindowToFloating", "MoveWindowToTiling",
 		"FocusFloating", "FocusTiling", "SwitchFocusBetweenFloatingAndTiling", "MoveFloatingWindow",
 		"MoveWindowToMonitorLeft", "MoveWindowToMonitorRight", "MoveWindowToMonitorDown",
 		"MoveWindowToMonitorUp", "MoveWindowToMonitorPrevious", "MoveWindowToMonitorNext", "MoveWindowToMonitor",

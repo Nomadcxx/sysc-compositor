@@ -548,13 +548,15 @@ func (c *Compositor) layoutWorkspaceModel() {
 			c.startWindowOpen(view)
 		}
 	}
-	var floating []uint64
+	var floating, pinned []uint64
 	for _, window := range snapshot.Windows {
-		if window.Tile.Floating {
+		if window.Tile.Floating && window.Pinned {
+			pinned = append(pinned, window.ID)
+		} else if window.Tile.Floating {
 			floating = append(floating, window.ID)
 		}
 	}
-	c.stackFloatingViews(floating)
+	c.stackFloatingViews(append(floating, pinned...)) // pinned ones on top
 	c.activeWorkspaces = nextActive
 	for output, from := range switched {
 		c.model.SetWorkspaceRenderOffset(output, from)
