@@ -74,7 +74,8 @@ func (c *Compositor) watchRendererBuffers() {
 			if surface.pending.committed&C.WLR_SURFACE_STATE_BUFFER == 0 || surface.pending.buffer == nil {
 				return
 			}
-			if watch.pace.streaming(time.Now()) && !watch.stale {
+			// A buffer the CPU cannot read has no backup to refresh.
+			if watch.pace.streaming(time.Now()) && watch.backup != nil && !watch.stale {
 				watch.stale = true
 				c.scheduleBackupRefresh(surface, watch, rendererQuiet)
 			}
