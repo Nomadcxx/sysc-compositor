@@ -178,6 +178,7 @@ type Compositor struct {
 	rendererRecoveryQueued     bool
 	rendererBuffers            map[*C.struct_wlr_client_buffer]*rendererBuffer
 	rendererSurfaces           map[*C.struct_wlr_surface]*rendererSurface
+	rendererCopies             int // commits whose pixels were copied, for tests
 	alloc                      *C.struct_wlr_allocator
 	comp                       *C.struct_wlr_compositor
 	layout                     *C.struct_wlr_output_layout
