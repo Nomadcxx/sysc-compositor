@@ -54,6 +54,7 @@ type captureIdentity struct {
 	appID, title string
 	blocked      bool
 	blockedCast  bool
+	traits       config.WindowTraits
 }
 
 type captureNodeOwner struct {
@@ -72,7 +73,7 @@ func (c *Compositor) viewBlocksCapture(view *toplevelView, target config.Capture
 	if view == nil || view.toplevel == nil {
 		return false
 	}
-	state := config.UnmappedWindowState(c.atStartup)
+	state := c.unmappedRuleState(view.traits)
 	if c.model != nil {
 		state = c.ruleState(view, c.model.Snapshot())
 	}
@@ -89,6 +90,7 @@ func (c *Compositor) rememberCaptureNodes(view *toplevelView) {
 	}
 	identity := view.captureIdentity
 	identity.appID, identity.title = cString(view.toplevel.app_id), cString(view.toplevel.title)
+	identity.traits = view.traits
 	c.rememberCaptureTree(unsafe.Pointer(view.tree), identity)
 }
 
@@ -128,8 +130,8 @@ func (c *Compositor) syncCapturePrivacy() {
 	for _, owner := range c.captureNodes {
 		identity := owner.identity
 		blocked := config.ResolveWindowRules(c.windowRules, identity.appID, identity.title,
-			config.UnmappedWindowState(c.atStartup)).BlocksCapture(config.CaptureScreen)
-		blockedCast := config.ResolveWindowRules(c.windowRules, identity.appID, identity.title, config.UnmappedWindowState(c.atStartup)).BlocksCapture(config.CaptureCast)
+			c.unmappedRuleState(identity.traits)).BlocksCapture(config.CaptureScreen)
+		blockedCast := config.ResolveWindowRules(c.windowRules, identity.appID, identity.title, c.unmappedRuleState(identity.traits)).BlocksCapture(config.CaptureCast)
 		if (blocked && !identity.blocked) || (blockedCast && !identity.blockedCast) {
 			c.clearScreenTransitions()
 		}
@@ -175,7 +177,7 @@ func (c *Compositor) beginCapturePrivacy(target config.CaptureTarget) (func(), e
 	for node, owner := range c.captureNodes {
 		identity := owner.identity
 		if config.ResolveWindowRules(c.windowRules, identity.appID, identity.title,
-			config.UnmappedWindowState(c.atStartup)).BlocksCapture(target) {
+			c.unmappedRuleState(identity.traits)).BlocksCapture(target) {
 			blocked[node] = true
 		}
 	}
