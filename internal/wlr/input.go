@@ -954,8 +954,12 @@ func (c *Compositor) processCursorMotion(time C.uint32_t) {
 		}
 		geometry := c.pointerGrab.geometry(float64(c.cursor.x), float64(c.cursor.y))
 		if c.pointerGrab.mode == grabResize {
+			border := 0
+			if !c.grabView.floating {
+				border = c.grabView.borderWidth() // which the tile holds
+			}
 			if c.model == nil || !c.model.ResizeWindow(c.grabView.id,
-				geometry.x, geometry.y, geometry.width, geometry.height,
+				geometry.x-border, geometry.y-border, geometry.width+2*border, geometry.height+2*border,
 				c.pointerGrab.resizeOptions()) {
 				c.placeView(c.grabView, geometry.x, geometry.y)
 				C.wlr_xdg_toplevel_set_size(c.grabView.toplevel,
