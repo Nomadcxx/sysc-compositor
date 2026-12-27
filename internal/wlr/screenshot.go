@@ -2,18 +2,21 @@ package wlr
 
 /*
 #cgo pkg-config: wlroots-0.20 wayland-server scenefx-0.5 libdrm glesv2
-#cgo CFLAGS: -DWLR_USE_UNSTABLE
+#cgo CFLAGS: -DWLR_USE_UNSTABLE -D_GNU_SOURCE
 
 #include <GLES2/gl2.h>
+#include <dlfcn.h>
 #include <drm_fourcc.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <wlr/render/allocator.h>
+#include <wlr/render/color.h>
 #include <wlr/render/drm_format_set.h>
 #include <wlr/render/swapchain.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/render/wlr_texture.h>
+#include <wlr/types/wlr_color_management_v1.h>
 #include <wlr/types/wlr_data_device.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/render/pass.h>
@@ -24,6 +27,21 @@ package wlr
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/transform.h>
 #include <scenefx/types/wlr_scene.h>
+
+// Builds a state for a picture, always SDR. Our SceneFX does that without
+// resetting the output's HDR buffers and drawing all of it again.
+static bool sysc_build_capture(struct wlr_scene_output *scene_output,
+		struct wlr_output_state *state, const struct wlr_scene_output_state_options *options) {
+	static bool (*build)(struct wlr_scene_output *, struct wlr_output_state *,
+		const struct wlr_scene_output_state_options *);
+	if (build == NULL) {
+		*(void **)&build = dlsym(RTLD_DEFAULT, "wlr_scene_output_build_capture");
+		if (build == NULL) {
+			build = wlr_scene_output_build_state;
+		}
+	}
+	return build(scene_output, state, options);
+}
 
 // Renders an output's scene into a swapchain of its own, so the output's
 // buffers and damage tracking are untouched, and returns the buffer locked;
@@ -47,7 +65,7 @@ static struct wlr_buffer *sysc_render_output(void *pointer, struct wlr_output *o
 	// The state is never sent to KMS. Render the scene so its output_sample
 	// listeners get a GPU completion fence that will actually materialize.
 	wlr_output_lock_attach_render(output, true);
-	if (wlr_scene_output_build_state(scene_output, &state, &options) &&
+	if (sysc_build_capture(scene_output, &state, &options) &&
 			(state.committed & WLR_OUTPUT_STATE_BUFFER) && state.buffer != NULL) {
 		buffer = wlr_buffer_lock(state.buffer);
 	}
@@ -126,6 +144,16 @@ static void sysc_window_shot_surface(struct wlr_surface *surface, int sx, int sy
 				syncobj, shot->timeline, shot->point, shot->loop)) {
 			shot->finish = true;
 		}
+	}
+	// The renderer converts what is not SDR.
+	struct wlr_color_primaries primaries;
+	const struct wlr_image_description_v1_data *color =
+		wlr_surface_get_image_description_v1_data(surface);
+	if (color != NULL) {
+		options.transfer_function = wlr_color_manager_v1_transfer_function_to_wlr(color->tf_named);
+		wlr_color_primaries_from_named(&primaries,
+			wlr_color_manager_v1_primaries_to_wlr(color->primaries_named));
+		options.primaries = &primaries;
 	}
 	wlr_surface_get_buffer_source_box(surface, &options.src_box);
 	wlr_render_pass_add_texture(shot->pass, &options);

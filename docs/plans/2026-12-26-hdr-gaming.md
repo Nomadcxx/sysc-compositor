@@ -269,11 +269,21 @@ Settled while building it (2026-12-27):
 
 **Files:** `internal/wlr/{screenshot.go,capture.go,pipewire.go}`, `internal/wlr/screenshot_test.go`
 
-Our own renders (`sysc_render_output`) put a nil image description in their state, which makes the
-scene draw SDR. `zwlr_screencopy` and image copy read the committed buffer, which is PQ.
+Settled while building it (2026-12-27). All capture routes already used `sysc_render_output` or
+`sysc_render_surface_tree`, not the committed PQ buffer. Measured in the VM on an HDR output before
+the change, whole-screen pictures still had the wrong values (an SDR grey of 128 came out as 109, PQ
+code 148 as 148), and so did a picture of one HDR window, which copied PQ values as they were.
 
-- [ ] Test: with a PQ window, the screenshot has the Task 3 values.
-- [ ] While HDR is on, answer screencopy, image copy and casts from that SDR render.
+- The fork's `wlr_scene_output_build_capture()` (`1cad176`) composites the picture like the
+  output's own frames and ends in SDR, without freeing the output's buffers or damaging it. It is
+  found by `dlsym`; without it captures work as before.
+- For a picture of one window the renderer gets the surface's description and converts it.
+- Highlights roll off below SDR white in either, as they do on an SDR output.
+
+- [x] Test `TestPicturesOfHDRAreSDR`: an SDR and a PQ window, as a screenshot and as a window's picture.
+- [x] Test in the fork, `test_capture`: the picture is the SDR desktop, and the output keeps its
+  buffers, needs no redraw and looks the same afterwards.
+- [x] Test in the fork, `test_capture_highlights`: a PQ window looks as it does on an SDR output.
 - [ ] Check with `grim` and one OBS cast during an HDR game.
 
 ### Task 10: acceptance

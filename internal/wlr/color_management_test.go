@@ -217,3 +217,63 @@ func TestWindowTurnsAutoHDROn(t *testing.T) {
 		prefers("hdr off", 2, 1)
 	})
 }
+
+// TestPicturesOfHDRAreSDR: what leaves the compositor as a picture is SDR, and a
+// window that shows PQ is converted, not copied. 148 of 255 in PQ is 203 cd/m²,
+// which is SDR white here; highlights roll off below it, which makes that 243.
+func TestPicturesOfHDRAreSDR(t *testing.T) {
+	colorTest(t, func(c *Compositor, output unsafe.Pointer, view *toplevelView,
+		client *testclient.ToplevelClient, mode func(config.HDRMode)) {
+		mode(config.HDROn)
+		eventually(t, c, time.Second, "HDR", func() bool { return outputSignalNow(output).HDR })
+		color, err := client.BindColor()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer color.Close()
+		onCompositor(t, c, func() { c.SetFullscreen(view.id, true) })
+		pictures := func(what string, want int) {
+			t.Helper()
+			time.Sleep(200 * time.Millisecond)
+			onCompositor(t, c, func() {
+				near := func(name string, got uint8) {
+					if int(got) < want-3 || int(got) > want+3 {
+						t.Errorf("%s: the %s shows %d, want %d", what, name, got, want)
+					}
+				}
+				screen, err := c.captureOutput(output)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				near("screenshot", screen.NRGBAAt(screen.Rect.Dx()/2, screen.Rect.Dy()/2).G)
+				window, err := c.renderWindowCapture(view, config.CaptureScreen)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				near("window's picture", window.RGBAAt(window.Rect.Dx()/2, window.Rect.Dy()/2).G)
+			})
+		}
+		if err := client.Paint(0xff808080, 640, 480); err != nil {
+			t.Error(err)
+			return
+		}
+		pictures("an SDR window", 128)
+		if err := color.Describe(true); err != nil {
+			t.Error(err)
+			return
+		}
+		if err := client.Paint(0xff949494, 640, 480); err != nil {
+			t.Error(err)
+			return
+		}
+		pictures("an HDR window", 243)
+		onCompositor(t, c, func() {
+			if !outputSignalNow(output).HDR {
+				t.Error("taking pictures ended HDR")
+			}
+		})
+	})
+}
