@@ -50,6 +50,8 @@ func TestSecurityContextHidesPrivilegedGlobals(t *testing.T) {
 		"zxdg_exporter_v2", "zxdg_importer_v2", "zxdg_output_manager_v1",
 		// Each lets a client describe its own window only, as a title does.
 		"wp_content_type_manager_v1", "xdg_toplevel_tag_manager_v1", "xdg_wm_dialog_v1",
+		// Moves the pointer only within the window that already has it.
+		"wp_pointer_warp_v1",
 	}
 	restricted := []string{
 		"ext_data_control_manager_v1", "ext_foreign_toplevel_image_capture_source_manager_v1",

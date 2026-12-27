@@ -111,6 +111,13 @@ func (c *Compositor) releasePointerConstraint(notify bool) {
 	}
 }
 
+// constraintAllows reports whether the active constraint lets the pointer be
+// at sx, sy on its surface: nowhere new when locked.
+func (c *Compositor) constraintAllows(constraint *C.struct_wlr_pointer_constraint_v1, sx, sy float64) bool {
+	return !bool(C.sysc_constraint_locked(constraint)) &&
+		bool(C.sysc_constraint_contains(constraint, C.double(sx), C.double(sy)))
+}
+
 // pointerMotion is the shared path for user-seat motion of dx, dy layout
 // pixels (unaccelerated: udx, udy).
 func (c *Compositor) pointerMotion(device *C.struct_wlr_input_device, timeMsec C.uint32_t,

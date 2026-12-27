@@ -133,6 +133,7 @@ import (
 	"image"
 	"os"
 	"reflect"
+	"runtime/cgo"
 	"slices"
 	"testing"
 	"time"
@@ -290,6 +291,7 @@ type Compositor struct {
 	layerSurfaces           map[unsafe.Pointer]*layerSurface // by wlr_surface
 	backgroundEffects       map[unsafe.Pointer]*backgroundEffect
 	backgroundEffectHandle  uintptr
+	clientWarpHandle        cgo.Handle
 	layerOrder              []*layerSurface         // creation order
 	usable                  map[unsafe.Pointer]rect // per wlr_output, after exclusive zones
 	requested               rect                    // last host-requested output size, for tests
@@ -776,6 +778,9 @@ func NewWith(opts Options) (*Compositor, error) {
 	if err := c.createBackgroundEffectProtocol(); err != nil {
 		return nil, err
 	}
+	if err := c.createClientWarp(); err != nil {
+		return nil, err
+	}
 	if c.seat = C.wlr_seat_create(c.display, cCString("seat0")); c.seat == nil {
 		return nil, errors.New("wlr_seat_create failed")
 	}
@@ -1169,6 +1174,7 @@ func (c *Compositor) Destroy() {
 	}
 	c.destroyGlobalFilter()
 	c.destroyBackgroundEffectProtocol()
+	c.destroyClientWarp()
 	if c.foreign != nil {
 		c.foreign.handle.Delete()
 		c.foreign = nil
