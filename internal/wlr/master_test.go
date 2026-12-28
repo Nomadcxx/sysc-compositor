@@ -8,8 +8,8 @@ import (
 	"github.com/Nomadcxx/sysc-compositor/internal/config"
 )
 
-// TestMasterLayoutOnScreen: windows are drawn at the places the master layout
-// gives them, and a rule's column width does not move the border.
+// TestMasterLayoutOnScreen: windows are drawn at the places the master and
+// dwindle layouts give them, and a rule's column width does not move the border.
 func TestMasterLayoutOnScreen(t *testing.T) {
 	c := newNested(t)
 	runTools(t, c, func(func(string, ...string) *exec.Cmd) {
@@ -51,7 +51,14 @@ func TestMasterLayoutOnScreen(t *testing.T) {
 			if x, _, _, _ := tile(ids[1]); x != ax {
 				t.Errorf("the second window is at %d, want it in the master column at %d", x, ax)
 			}
-			c.executeBindAction(bind.Action{Name: bind.ActionSetWorkspaceLayout, Args: []string{"master", "scrolling"}})
+			c.executeBindAction(bind.Action{Name: bind.ActionSetWorkspaceLayout, Args: []string{"dwindle"}})
+			ax, _, aw, ah = tile(ids[0])
+			bx, by, bw, bh = tile(ids[1])
+			cx, cy, cw, ch = tile(ids[2])
+			if bx < ax+aw || cx < bx || cy < by || cx == bx && cy == by || bw*bh >= aw*ah {
+				t.Errorf("dwindle: %d,%dx%d, %d,%d %dx%d, %d,%d %dx%d", ax, aw, ah, bx, by, bw, bh, cx, cy, cw, ch)
+			}
+			c.executeBindAction(bind.Action{Name: bind.ActionSetWorkspaceLayout, Args: []string{"dwindle", "scrolling"}})
 			for index, id := range ids {
 				if window, _ := findWindowSnapshot(c.WorkspaceSnapshot().Windows, c.viewByAppID(id).id); int(window.Column) != index {
 					t.Errorf("scrolling: %s is in column %d, want %d", id, window.Column, index)

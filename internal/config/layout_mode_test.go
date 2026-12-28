@@ -13,6 +13,7 @@ func TestLayoutMode(t *testing.T) {
 	cfg, err := Parse("t.kdl", []byte(`
 layout { mode "master"; master-width 0.6; }
 output "DP-1" { layout { mode "scrolling"; }; }
+output "DP-2" { layout { mode "dwindle"; }; }
 workspace "work" { layout { master-width 0.7; }; }
 binds {
     Mod+A { set-workspace-layout "master"; }
@@ -27,6 +28,9 @@ binds {
 		t.Errorf("layout %v %v", cfg.Layout.Mode, cfg.Layout.MasterWidth)
 	}
 	if part := cfg.Outputs[0].Layout; *part.Mode != layout.ModeScrolling || part.MasterWidth != nil {
+		t.Errorf("output %+v", part)
+	}
+	if part := cfg.Outputs[1].Layout; *part.Mode != layout.ModeDwindle {
 		t.Errorf("output %+v", part)
 	}
 	if part := cfg.Workspaces[0].Layout; part.Mode != nil || *part.MasterWidth != 0.7 {
@@ -49,11 +53,11 @@ binds {
 		t.Errorf("defaults: %v %+v", err, cfg)
 	}
 	for text, want := range map[string]string{
-		`layout { mode "grid"; }`:                           "scrolling or master",
+		`layout { mode "grid"; }`:                           "scrolling, master or dwindle",
 		`layout { master-width 1.2; }`:                      "master-width",
-		`workspace "a" { layout { mode "grid"; }; }`:        "scrolling or master",
+		`workspace "a" { layout { mode "grid"; }; }`:        "scrolling, master or dwindle",
 		`binds { Mod+A { set-workspace-layout; }; }`:        "set-workspace-layout",
-		`binds { Mod+A { set-workspace-layout "grid"; }; }`: "scrolling or master",
+		`binds { Mod+A { set-workspace-layout "grid"; }; }`: "scrolling, master or dwindle",
 		`binds { Mod+A { set-master-count "x"; }; }`:        "set-master-count",
 		`binds { Mod+A { set-master-count "0"; }; }`:        "set-master-count",
 	} {

@@ -125,7 +125,7 @@ func (w *Workspace) MaximizeColumn(id uint64) bool {
 	if w.columns[columnIndex].fullWidth {
 		return false
 	}
-	if w.mode == ModeMaster {
+	if w.mode != ModeScrolling {
 		columnIndex = w.ownColumn(w.columns[columnIndex].tiles[tileIndex].id)
 	}
 	column := &w.columns[columnIndex]
@@ -280,7 +280,7 @@ func (w *Workspace) SetMaximized(id uint64, maximize bool) bool {
 // window, the way Niri's default-column-display does. The window id of zero
 // means the focused window.
 func (w *Workspace) SetColumnDisplayFor(id uint64, display ColumnDisplay) bool {
-	if w.mode == ModeMaster {
+	if w.mode != ModeScrolling {
 		return false
 	}
 	columnIndex, _, ok := w.windowTile(id)
@@ -345,11 +345,14 @@ func (w *Workspace) SetWindowWidth(id uint64, change SizeChange) bool {
 	if index := w.floatingIndexOf(id); index >= 0 {
 		return w.setFloatingSize(index, change, true)
 	}
-	columnIndex, _, found := w.windowTile(id)
+	columnIndex, tileIndex, found := w.windowTile(id)
 	if !found {
 		return false
 	}
-	if w.mode == ModeMaster {
+	if w.mode == ModeDwindle {
+		return w.setDwindleSize(columnIndex, tileIndex, change, true)
+	}
+	if w.mode != ModeScrolling {
 		return w.setMasterWidth(columnIndex, change)
 	}
 	current := w.columnWidthAt(columnIndex)
@@ -402,15 +405,21 @@ func (w *Workspace) SwitchPresetWindowWidth(id uint64, backwards bool) bool {
 	if index := w.floatingIndexOf(id); index >= 0 {
 		return w.switchFloatingPreset(index, backwards, true)
 	}
-	columnIndex, _, found := w.windowTile(id)
+	columnIndex, tileIndex, found := w.windowTile(id)
 	if !found {
 		return false
 	}
 	presets := w.columnPresets()
 	column := &w.columns[columnIndex]
 	current := w.columnWidthAt(columnIndex)
-	if w.mode == ModeMaster {
+	if w.mode != ModeScrolling {
+		if w.mode == ModeDwindle {
+			current = w.placementAt(columnIndex, tileIndex).Width
+		}
 		preset := presets[w.presetIndex(presets, current, w.bounds.Width, backwards)]
+		if w.mode == ModeDwindle {
+			return w.setDwindleSize(columnIndex, tileIndex, SizeChange{Fixed: w.presetPixels(preset, w.bounds.Width)}, true)
+		}
 		if preset.Fixed {
 			return w.setMasterWidth(columnIndex, SizeChange{Fixed: int(preset.Value)})
 		}
@@ -453,7 +462,7 @@ func (w *Workspace) ToggleMaximizeColumn() bool {
 	if w.focused < 0 || w.focused >= len(w.columns) {
 		return false
 	}
-	if w.mode == ModeMaster {
+	if w.mode != ModeScrolling {
 		w.ownColumn(w.columns[w.focused].tiles[w.columns[w.focused].active].id)
 	}
 	column := &w.columns[w.focused]
@@ -482,7 +491,7 @@ func (w *Workspace) CenterColumn() bool {
 	if w.focusedFloat != 0 {
 		return w.CenterWindow(w.focusedFloat)
 	}
-	if w.mode == ModeMaster {
+	if w.mode != ModeScrolling {
 		return false
 	}
 	if w.focused < 0 || w.focused >= len(w.columns) {
@@ -497,7 +506,7 @@ func (w *Workspace) CenterColumn() bool {
 // CenterVisibleColumns scrolls the view so the columns that are fully visible
 // sit in the middle of the working area.
 func (w *Workspace) CenterVisibleColumns() bool {
-	if w.mode == ModeMaster {
+	if w.mode != ModeScrolling {
 		return false
 	}
 	if w.focusedFloat != 0 {
@@ -533,7 +542,7 @@ func (w *Workspace) CenterVisibleColumns() bool {
 // ExpandColumnToAvailableWidth grows the focused column into the space the
 // other visible columns do not use.
 func (w *Workspace) ExpandColumnToAvailableWidth() bool {
-	if w.mode == ModeMaster {
+	if w.mode != ModeScrolling {
 		return false
 	}
 	if w.focusedFloat != 0 {
@@ -604,7 +613,10 @@ func (w *Workspace) SetWindowHeight(id uint64, change SizeChange) bool {
 		return w.setFloatingSize(index, change, false)
 	}
 	columnIndex, tileIndex, ok := w.windowTile(id)
-	if !ok || w.mode == ModeMaster && len(w.columns[columnIndex].tiles) == 1 {
+	if ok && w.mode == ModeDwindle {
+		return w.setDwindleSize(columnIndex, tileIndex, change, false)
+	}
+	if !ok || w.mode != ModeScrolling && len(w.columns[columnIndex].tiles) == 1 {
 		return false
 	}
 	current := w.windowHeightAt(columnIndex, tileIndex)
@@ -630,6 +642,9 @@ func (w *Workspace) ResetWindowHeight(id uint64) bool {
 	if !ok {
 		return false
 	}
+	if w.mode == ModeDwindle {
+		return w.resetDwindleHeight(columnIndex, tileIndex)
+	}
 	column := &w.columns[columnIndex]
 	tile := &column.tiles[tileIndex]
 	tile.height = 0
@@ -648,7 +663,13 @@ func (w *Workspace) SwitchPresetWindowHeight(id uint64, backwards bool) bool {
 		return w.switchFloatingPreset(index, backwards, false)
 	}
 	columnIndex, tileIndex, ok := w.windowTile(id)
-	if !ok || w.mode == ModeMaster && len(w.columns[columnIndex].tiles) == 1 {
+	if ok && w.mode == ModeDwindle {
+		presets := w.windowPresets()
+		current := w.placementAt(columnIndex, tileIndex).Height
+		preset := presets[w.presetIndex(presets, current, w.bounds.Height, backwards)]
+		return w.setDwindleSize(columnIndex, tileIndex, SizeChange{Fixed: w.presetPixels(preset, w.bounds.Height)}, false)
+	}
+	if !ok || w.mode != ModeScrolling && len(w.columns[columnIndex].tiles) == 1 {
 		return false
 	}
 	current := w.windowHeightAt(columnIndex, tileIndex)

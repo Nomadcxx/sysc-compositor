@@ -224,8 +224,11 @@ func TestMasterMovesBetweenWorkspaces(t *testing.T) {
 	}
 }
 
-func TestMasterIgnoresColumnActions(t *testing.T) {
-	w := masterStrip(t, 3)
+func TestMasterIgnoresColumnActions(t *testing.T)  { ignoresColumnActions(t, masterStrip(t, 3)) }
+func TestDwindleIgnoresColumnActions(t *testing.T) { ignoresColumnActions(t, dwindleStrip(t, 3)) }
+
+func ignoresColumnActions(t *testing.T, w *Workspace) {
+	t.Helper()
 	for name, action := range map[string]func() bool{
 		"consume": w.ConsumeWindowIntoColumn, "expel": w.ExpelWindowFromColumn, "tabbed": w.ToggleColumnTabbedDisplay,
 		"consume or expel": func() bool { return w.ConsumeOrExpelWindowRight(nil) },
@@ -241,12 +244,15 @@ func TestMasterIgnoresColumnActions(t *testing.T) {
 
 // TestMasterHoldsAfterAnyActions: whatever is done, no window is lost, the
 // tiled ones fill the area without overlapping and one keeps the focus.
-func TestMasterHoldsAfterAnyActions(t *testing.T) {
+func TestMasterHoldsAfterAnyActions(t *testing.T)  { holdsAfterAnyActions(t, ModeMaster) }
+func TestDwindleHoldsAfterAnyActions(t *testing.T) { holdsAfterAnyActions(t, ModeDwindle) }
+
+func holdsAfterAnyActions(t *testing.T, mode Mode) {
 	for seed := range uint64(300) {
 		r := rand.New(rand.NewPCG(seed, 1))
 		area := Bounds{Width: 1000, Height: 600}
 		w, other := NewWorkspace(area, 400, 10), NewWorkspace(area, 400, 10)
-		w.SetMode(ModeMaster, 0.55)
+		w.SetMode(mode, 0.55)
 		alive := map[uint64]bool{}
 		next := uint64(1)
 		var log []int
@@ -280,6 +286,7 @@ func TestMasterHoldsAfterAnyActions(t *testing.T) {
 				w.MoveRight()
 			case 9:
 				w.MoveWindowDown()
+				w.FocusWindowUp()
 			case 10:
 				w.SetFullscreen(id, r.IntN(2) == 0)
 			case 11:
@@ -306,7 +313,7 @@ func TestMasterHoldsAfterAnyActions(t *testing.T) {
 				w.SetMode(ModeScrolling, 0.55)
 				w.ConsumeOrExpelWindowLeft(nil)
 				w.ToggleColumnTabbedDisplay()
-				w.SetMode(ModeMaster, 0.55)
+				w.SetMode(mode, 0.55)
 			case 21:
 				w.SwitchPresetColumnWidth(r.IntN(2) == 0)
 			case 22:
