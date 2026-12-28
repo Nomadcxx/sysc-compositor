@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Nomadcxx/sysc-compositor/internal/ipc"
+	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 )
 
 // parseAction follows the argument groups in niri-ipc 26.4.0's clap enum.
@@ -80,6 +81,10 @@ func parseAction(args []string) (ipc.Action, error) {
 		minArgs, maxArgs = 1, 1
 	case "UnsetWorkspaceName", "SetDynamicCastMonitor", "ToggleScratchpad", "SwitchMode":
 		maxArgs = 1
+	case "SetWorkspaceLayout":
+		minArgs, maxArgs = 1, len(args)
+	case "SetMasterCount":
+		minArgs, maxArgs = 1, 1
 	case "MoveWindowToScratchpad":
 		allowed = "id"
 		maxArgs = 1
@@ -248,6 +253,13 @@ func parseAction(args []string) (ipc.Action, error) {
 			return ipc.Action{}, errors.New("switch-mode takes one mode name")
 		}
 		a.Mode = positional[0]
+	case "SetWorkspaceLayout":
+		if _, err := layout.ParseModes(positional); err != nil {
+			return ipc.Action{}, err
+		}
+		a.Layouts = positional
+	case "SetMasterCount":
+		a.Count, a.Relative, err = layout.ParseMasterCount(positional[0])
 	case "MoveWindowToScratchpad", "ToggleScratchpad":
 		if len(positional) > 0 {
 			a.Scratchpad = &positional[0]

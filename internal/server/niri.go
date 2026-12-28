@@ -477,7 +477,7 @@ func (h niriHandler) action(a ipc.Action) (ipc.Reply, func()) {
 	case "ToggleOverview", "OpenOverview", "CloseOverview", "ToggleKeyboardShortcutsInhibit", "ScreenshotScreen",
 		"ScreenshotWindow", "Screenshot", "ShowHotkeyOverlay",
 		"PowerOffMonitors", "PowerOnMonitors", "SetDynamicCastWindow", "SetDynamicCastMonitor", "ClearDynamicCastTarget", "StopCast",
-		"MoveWindowToScratchpad", "ToggleScratchpad", "SwitchMode":
+		"MoveWindowToScratchpad", "ToggleScratchpad", "SwitchMode", "SetWorkspaceLayout", "SetMasterCount":
 		return h.windowAction(a, 0)
 	case "FocusWindow", "CloseWindow",
 		"FocusWindowInColumn", "FocusWindowDown", "FocusWindowUp", "FocusWindowPrevious",

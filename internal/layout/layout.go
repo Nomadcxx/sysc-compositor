@@ -207,6 +207,17 @@ func (w *Workspace) SetWindowFloating(id uint64, floating bool, bounds Bounds) b
 
 	f := w.floating[floatIndex]
 	w.floating = append(w.floating[:floatIndex], w.floating[floatIndex+1:]...)
+	if w.mode == ModeMaster {
+		if w.activeFloat == id {
+			w.activeFloat = 0
+		}
+		place := w.flatIndex(f.column, f.tileIndex)
+		if f.tile.slot > 0 {
+			place = f.tile.slot - 1
+		}
+		w.insertTile(f.tile, place, w.focusedFloat == id)
+		return true
+	}
 	columnIndex := min(f.column, len(w.columns))
 	if f.restoreTileGroup && columnIndex < len(w.columns) {
 		w.endFullForStack(columnIndex)
@@ -392,6 +403,9 @@ type tileState struct {
 	// presetWidth belongs to a floating window; tiled widths belong to its column.
 	presetWidth    bool
 	presetWidthIdx int
+	// slot is one more than the place among the arranged windows that a window
+	// parked in ModeMaster goes back to.
+	slot int
 }
 
 // columnWidth is a width that was given to a column: pixels, or a share of the
@@ -455,6 +469,11 @@ type Workspace struct {
 	// centerFocusedColumn says, Niri's always-center-single-column.
 	alwaysCenterSingleColumn bool
 	tabSpace                 TabSpace
+	mode                     Mode
+	masterCount              int
+	// masterShare is the master column's share of the width, masterDefault the
+	// one it was given last.
+	masterShare, masterDefault float64
 }
 
 const directionalMovePixels = 50
@@ -690,17 +709,32 @@ func (w *Workspace) MoveWindowTo(target *Workspace, id uint64) bool {
 	moved := target.columnFor(window, w.columns[column])
 	w.RemoveWindow(id)
 	target.AddWindow(id)
-	newColumn, _, ok := target.locationOf(id)
+	newColumn, newTile, ok := target.locationOf(id)
 	if !ok {
 		return false
 	}
-	target.columns[newColumn] = moved
+	moved.tiles[0].slot = 0
+	if w.mode == ModeMaster {
+		moved.tiles[0].height = 0
+	}
+	if target.mode == ModeMaster {
+		target.columns[newColumn].tiles[newTile] = moved.tiles[0]
+		if moved.maximized || moved.fullscreen {
+			own := &target.columns[target.ownColumn(id)]
+			own.maximized, own.fullscreen = moved.maximized, moved.fullscreen
+		}
+	} else {
+		target.columns[newColumn] = moved
+	}
 	target.revealFocused()
 	return true
 }
 
 // InsertionPositionAt chooses the closest column or tile boundary in workspace coordinates.
 func (w *Workspace) InsertionPositionAt(x, y float64) InsertPosition {
+	if w.mode == ModeMaster {
+		return w.masterInsertionAt(x, y)
+	}
 	if len(w.columns) == 0 {
 		return InsertPosition{}
 	}
@@ -762,6 +796,13 @@ func (w *Workspace) InsertionPositionAt(x, y float64) InsertPosition {
 
 // InsertHintBounds returns the narrow scene rectangle for a pending insertion.
 func (w *Workspace) InsertHintBounds(position InsertPosition) Bounds {
+	if w.mode == ModeMaster && !position.InColumn {
+		x := w.bounds.X
+		if position.Column > 0 {
+			x += w.bounds.Width
+		}
+		return Bounds{X: x - 2, Y: w.bounds.Y, Width: 4, Height: w.bounds.Height}
+	}
 	if len(w.columns) == 0 || !position.InColumn {
 		contentWidth := 0
 		if len(w.columns) != 0 {
@@ -808,7 +849,14 @@ func (w *Workspace) MoveWindowToPosition(target *Workspace, id uint64, position 
 	if !ok {
 		return false
 	}
+	if target.mode == ModeMaster {
+		target.dropTile(w, id, position)
+		return true
+	}
 	tile := w.columns[sourceColumn].tiles[sourceTile]
+	if w.mode == ModeMaster {
+		tile.slot, tile.height = 0, 0
+	}
 	moved := target.columnFor(tile, w.columns[sourceColumn])
 	if target == w {
 		w.RemoveWindow(id)
@@ -865,6 +913,9 @@ func (w *Workspace) MoveFocusedColumnTo(target *Workspace) bool {
 		return false
 	}
 	column := w.columns[w.focused]
+	if w.mode == ModeMaster {
+		return w.MoveWindowTo(target, column.tiles[column.active].id)
+	}
 	for _, tile := range column.tiles {
 		if target.indexOf(tile.id) >= 0 || target.floatingIndexOf(tile.id) >= 0 {
 			return false
@@ -883,12 +934,17 @@ func (w *Workspace) MoveFocusedColumnTo(target *Workspace) bool {
 	return true
 }
 
-// FocusedColumnWindowIDs returns the focused column's tile IDs in tab order.
+// FocusedColumnWindowIDs returns the focused column's tile IDs in tab order:
+// the windows MoveFocusedColumnTo takes, which is one in ModeMaster.
 func (w *Workspace) FocusedColumnWindowIDs() []uint64 {
 	if w.focused < 0 || w.focused >= len(w.columns) {
 		return nil
 	}
 	tiles := w.columns[w.focused].tiles
+	if w.mode == ModeMaster {
+		active := w.columns[w.focused].active
+		tiles = tiles[active : active+1]
+	}
 	ids := make([]uint64, len(tiles))
 	for i, tile := range tiles {
 		ids[i] = tile.id
@@ -920,6 +976,9 @@ func (w *Workspace) FocusRight() bool {
 
 // ScrollBy moves the workspace viewport without changing its focused column.
 func (w *Workspace) ScrollBy(delta int) bool {
+	if w.mode == ModeMaster {
+		return false
+	}
 	if delta == 0 || len(w.columns) == 0 || w.bounds.Width <= 0 {
 		return false
 	}
@@ -957,6 +1016,9 @@ func (w *Workspace) FocusLast() bool {
 
 // MoveLeft swaps the focused column with the one to its left.
 func (w *Workspace) MoveLeft() bool {
+	if w.mode == ModeMaster {
+		return w.promote(-1)
+	}
 	if w.focused <= 0 {
 		return false
 	}
@@ -968,6 +1030,9 @@ func (w *Workspace) MoveLeft() bool {
 
 // MoveRight swaps the focused column with the one to its right.
 func (w *Workspace) MoveRight() bool {
+	if w.mode == ModeMaster {
+		return w.promote(1)
+	}
 	if w.focused < 0 || w.focused+1 >= len(w.columns) {
 		return false
 	}
@@ -978,6 +1043,9 @@ func (w *Workspace) MoveRight() bool {
 }
 
 func (w *Workspace) MoveFirst() bool {
+	if w.mode == ModeMaster {
+		return w.promote(-1)
+	}
 	if w.focused <= 0 {
 		return false
 	}
@@ -990,6 +1058,9 @@ func (w *Workspace) MoveFirst() bool {
 }
 
 func (w *Workspace) MoveLast() bool {
+	if w.mode == ModeMaster {
+		return w.promote(1)
+	}
 	last := len(w.columns) - 1
 	if w.focused < 0 || w.focused >= last {
 		return false
@@ -1094,6 +1165,9 @@ func (w *Workspace) MoveColumnToIndex(index int) bool {
 	if target == w.focused {
 		return false
 	}
+	if w.mode == ModeMaster {
+		return w.promote(target - w.focused)
+	}
 	column := w.columns[w.focused]
 	w.columns = append(w.columns[:w.focused], w.columns[w.focused+1:]...)
 	w.columns = append(w.columns[:target], append([]columnState{column}, w.columns[target:]...)...)
@@ -1117,6 +1191,9 @@ func (w *Workspace) swapWindow(direction int) bool {
 	if target < 0 || target >= len(w.columns) {
 		return false
 	}
+	if w.mode == ModeMaster {
+		return w.promote(direction)
+	}
 	source, other := &w.columns[w.focused], &w.columns[target]
 	if len(source.tiles) == 1 && len(other.tiles) == 1 {
 		// Niri moves the whole column then, width and all.
@@ -1136,6 +1213,9 @@ func (w *Workspace) swapWindow(direction int) bool {
 // ConsumeWindowIntoColumn moves the first window of the next column into the
 // focused column. The focused window remains active, matching Niri's action.
 func (w *Workspace) ConsumeWindowIntoColumn() bool {
+	if w.mode == ModeMaster {
+		return false
+	}
 	if w.focused < 0 || w.focused+1 >= len(w.columns) {
 		return false
 	}
@@ -1161,6 +1241,9 @@ func (w *Workspace) ConsumeWindowIntoColumn() bool {
 // ExpelWindowFromColumn moves the bottom window of the focused column into a
 // new column to its right without changing the focused column.
 func (w *Workspace) ExpelWindowFromColumn() bool {
+	if w.mode == ModeMaster {
+		return false
+	}
 	if w.focused < 0 || w.focused >= len(w.columns) {
 		return false
 	}
@@ -1195,6 +1278,9 @@ func (w *Workspace) ConsumeOrExpelWindowLeft(id *uint64) bool {
 }
 
 func (w *Workspace) consumeOrExpelWindow(id *uint64, direction int) bool {
+	if w.mode == ModeMaster {
+		return false
+	}
 	if id == nil && w.focusedFloat != 0 {
 		return false
 	}
@@ -1271,6 +1357,9 @@ func (w *Workspace) ToggleColumnTabbedDisplay() bool {
 
 // SetColumnDisplay sets the focused column's display mode.
 func (w *Workspace) SetColumnDisplay(display ColumnDisplay) bool {
+	if w.mode == ModeMaster {
+		return false
+	}
 	if w.focused < 0 || w.focused >= len(w.columns) || display > ColumnDisplayTabbed {
 		return false
 	}
@@ -1547,6 +1636,9 @@ func (w *Workspace) ResizeWindow(id uint64, x, y, width, height int, options Res
 		(options.ResizeWidth && width < 1) || (options.ResizeHeight && height < 1) {
 		return false
 	}
+	if w.mode == ModeMaster {
+		return w.resizeMasterTile(columnIndex, tileIndex, width, height, options)
+	}
 	column := &w.columns[columnIndex]
 	tile := &column.tiles[tileIndex]
 	if options.ResizeWidth && options.AnchorRight {
@@ -1632,6 +1724,9 @@ func (w *Workspace) placementAt(columnIndex, tileIndex int) Placement {
 		placement.Y, placement.Width, placement.Height = area.Y, area.Width, area.Height
 		return placement
 	}
+	if w.mode == ModeMaster {
+		placement.Width = clampSizeHint(placement.Width, tile.minWidth, tile.maxWidth)
+	}
 	// A tabbed column's tiles give up the tab indicator's room, Niri's
 	// extra_size and content_offset.
 	space := w.tabSpace
@@ -1692,7 +1787,7 @@ func (w *Workspace) revealFocused() {
 // of the working area's width.
 func (w *Workspace) ScrollToFocus(id uint64) float64 {
 	column, _, ok := w.locationOf(id)
-	if !ok || column == w.focused || w.bounds.Width == 0 {
+	if !ok || column == w.focused || w.bounds.Width == 0 || w.mode == ModeMaster {
 		return 0
 	}
 	// Revealing a column only changes the view offset, which the copy owns.
@@ -1705,6 +1800,10 @@ func (w *Workspace) ScrollToFocus(id uint64) float64 {
 // revealFocusedFrom scrolls the view after a focus change away from the
 // previous column index (negative when focus did not move between columns).
 func (w *Workspace) revealFocusedFrom(previous int) {
+	if w.mode == ModeMaster {
+		w.arrange()
+		return
+	}
 	if w.focused < 0 || w.focused >= len(w.columns) || w.bounds.Width == 0 {
 		w.viewOffset = 0
 		return
@@ -1773,6 +1872,9 @@ func (w *Workspace) columnStart(index int) int {
 	for i := 0; i < index; i++ {
 		start += w.columnWidthAt(i) + w.gap
 	}
+	if w.mode == ModeMaster && index < len(w.columns) && w.parked(index) {
+		start += w.parkingGap()
+	}
 	return start
 }
 
@@ -1785,6 +1887,9 @@ func (w *Workspace) columnWidthAt(index int) int {
 		// Niri keeps a gap on either side of a column that fills the working
 		// area, so the border and the shadow of the window stay visible.
 		return max(w.bounds.Width-2*w.gap, columnMinWidth(&column))
+	}
+	if w.mode == ModeMaster {
+		return w.masterColumnWidth(index)
 	}
 	width := w.columnWidth
 	if column.width.proportional {
@@ -1824,7 +1929,7 @@ func (w *Workspace) defaultWindowHeight() int {
 
 func (w *Workspace) defaultTileHeight(columnIndex, tileIndex int) int {
 	column := w.columns[columnIndex]
-	if column.tiles[tileIndex].height > 0 {
+	if column.tiles[tileIndex].height > 0 && w.mode != ModeMaster {
 		return column.tiles[tileIndex].height
 	}
 	return w.automaticTileHeight(columnIndex, tileIndex)
@@ -1835,6 +1940,9 @@ func (w *Workspace) defaultTileHeight(columnIndex, tileIndex int) int {
 // between the windows that have no height of their own.
 func (w *Workspace) automaticTileHeight(columnIndex, tileIndex int) int {
 	column := w.columns[columnIndex]
+	if w.mode == ModeMaster {
+		return w.masterTileHeights(columnIndex)[tileIndex]
+	}
 	if column.display == ColumnDisplayTabbed || len(column.tiles) == 1 {
 		return w.defaultWindowHeight()
 	}

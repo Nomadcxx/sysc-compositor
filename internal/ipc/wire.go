@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 	"math"
 	"slices"
 	"sync/atomic"
@@ -308,6 +309,9 @@ type Action struct {
 	Path             *string     // ScreenshotScreen, ScreenshotWindow
 	CastOutput       *string     // SetDynamicCastMonitor: nil means focused output
 	Mode             string      // SwitchMode
+	Layouts          []string    // SetWorkspaceLayout
+	Count            int         // SetMasterCount
+	Relative         bool        // SetMasterCount: Count is a change
 	Scratchpad       *string     // MoveWindowToScratchpad, ToggleScratchpad: nil means the unnamed one
 	SessionID        uint64      // StopCast
 }
@@ -824,6 +828,26 @@ func decodeAction(raw json.RawMessage) (Action, error) {
 			return Action{}, ErrParse
 		}
 		a.WindowID, a.Scratchpad = f.ID, f.Name
+	case "SetWorkspaceLayout":
+		var f struct {
+			Names []string `json:"names"`
+		}
+		if err := strict(body, &f); err != nil {
+			return Action{}, ErrParse
+		}
+		if _, err := layout.ParseModes(f.Names); err != nil {
+			return Action{}, ErrParse
+		}
+		a.Layouts = f.Names
+	case "SetMasterCount":
+		var f struct {
+			Count    *int `json:"count"`
+			Relative bool `json:"relative"`
+		}
+		if err := strict(body, &f); err != nil || f.Count == nil {
+			return Action{}, ErrParse
+		}
+		a.Count, a.Relative = *f.Count, f.Relative
 	case "SwitchMode":
 		var f struct {
 			Name *string `json:"name"`
@@ -1216,6 +1240,15 @@ func EncodeRequest(r Request) []byte {
 			ID   *uint64 `json:"id"`
 			Name *string `json:"name"`
 		}{a.WindowID, a.Scratchpad}
+	case "SetWorkspaceLayout":
+		body = struct {
+			Names []string `json:"names"`
+		}{a.Layouts}
+	case "SetMasterCount":
+		body = struct {
+			Count    int  `json:"count"`
+			Relative bool `json:"relative"`
+		}{a.Count, a.Relative}
 	case "SwitchMode":
 		body = struct {
 			Name string `json:"name"`

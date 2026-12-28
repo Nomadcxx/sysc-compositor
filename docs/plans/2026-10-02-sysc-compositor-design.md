@@ -189,7 +189,7 @@ Sections that must parse (niri wiki):
 |---|---|
 | `input {}` | keyboard (xkb, repeat, numlock, `track-layout "window"`), touchpad, mouse, tablet, touch, trackball, focus-follows-mouse, warp-mouse-to-focus |
 | `output "NAME" {}` | mode, scale, transform, position, VRR, off, backdrop |
-| `layout {}` | gaps, struts, preset-column-widths, default-column-width, center-focused-column, focus-ring, border, shadow, tab-indicator, insert-hint |
+| `layout {}` | beyond Niri, also per output and named workspace: `mode "scrolling"` (default) or `"master"`, `master-width 0.55` (the master column's share, 0.05 to 0.95); gaps, struts, preset-column-widths, default-column-width, center-focused-column, focus-ring, border, shadow, tab-indicator, insert-hint |
 | `binds {}` | no implicit defaults; `repeat=false`, `allow-when-locked`, `cooldown-ms`, `hotkey-overlay-title`; keys, mouse wheels, touchpad |
 | `switch-events {}` | lid, tablet mode |
 | `window-rule {}` | match/exclude (app-id regex, title, is-focused, is-floating, is-urgent, is-window-cast-target, at-startup, …; beyond Niri: `content-type` none/photo/video/game, `xdg-tag` regex, `is-modal`; `open-pinned`); open-on-output/workspace/floating/maximized/fullscreen/focused; default sizes; opacity; clip-to-geometry; geometry-corner-radius; block-out-from; variable-refresh-rate; draw-border-with-background |
@@ -239,7 +239,7 @@ Unknown events are not our problem (we emit; clients ignore). We must emit every
 Niri's later additions, which `ipc.LaterActions` lists: `move-window-to-new-workspace-below`/`-above` and
 `move-column-to-new-workspace-below`/`-above`, with an optional workspace reference and `focus`.
 `set-`/`unset-window-fullscreen`, `-window-maximized-to-edges` and `-windowed-fullscreen`, `focus-panel-next`/`-previous`
-and `toggle-touchpad`. Beyond Niri: `switch-mode` (key modes: `mode "NAME" { binds }`, `all-modes=true` on a general bind), `toggle-window-pinned`, `move-window-to-scratchpad` and `toggle-scratchpad`; a hidden window is listed
+and `toggle-touchpad`. Beyond Niri: `switch-mode` (key modes: `mode "NAME" { binds }`, `all-modes=true` on a general bind), `set-workspace-layout "NAME" …` (the active workspace's mode; several names take turns), `set-master-count "N"`/`"+1"`/`"-1"`, `toggle-window-pinned`, `move-window-to-scratchpad` and `toggle-scratchpad`; a hidden window is listed
 over IPC with no workspace, and tiling a window takes it out. Niri's `TouchpadToggled` event is not sent: niri-ipc 26.4.0 clients do not know it.
 
 Implement the full enum. Until a given action exists, the socket still **decodes** it and replies `Err` with a stable string (`unimplemented: ToggleDebugTint`). Binds in a loaded config that map to unimplemented actions fail `niri validate` or warn at reload — prefer **validate error** once the parser knows the action name, so a config cannot silently no-op.

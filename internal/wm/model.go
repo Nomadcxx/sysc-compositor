@@ -3,6 +3,7 @@ package wm
 
 import (
 	"github.com/Nomadcxx/sysc-compositor/internal/config"
+	"math"
 	"reflect"
 	"slices"
 	"time"
@@ -17,6 +18,9 @@ type workspaceState struct {
 	id             uint64
 	name           *string
 	strip          *layout.Workspace
+	// mode is the layout mode chosen while running, which outlasts a config
+	// reload; nil is the config's.
+	mode *layout.Mode
 }
 
 // occupied reports whether the workspace holds windows or a name, which keeps
@@ -56,6 +60,9 @@ type WorkspaceLayout struct {
 	Struts *layout.Struts
 	// A nil tab space keeps the config's.
 	TabSpace *layout.TabSpace
+	// A nil mode or master column width keeps the config's.
+	Mode        *layout.Mode
+	MasterWidth *float64
 	// EmptyWorkspaceAboveFirst is an output's only; nil keeps the config's.
 	EmptyWorkspaceAboveFirst *bool
 }
@@ -132,6 +139,8 @@ type Model struct {
 	presetWindowHeights []layout.PresetSize
 	defaultDisplay      layout.ColumnDisplay
 	centerFocusedColumn layout.CenterFocusedColumn
+	mode                layout.Mode
+	masterWidth         float64
 	// alwaysCenterSingleColumn is the config-wide
 	// always-center-single-column.
 	alwaysCenterSingleColumn bool
@@ -393,6 +402,75 @@ func (m *Model) applyWorkspaceLayout(out *outputState, workspace *workspaceState
 	workspace.strip.SetCenterFocusedColumn(m.centerFocusedColumnFor(workspace))
 	workspace.strip.SetAlwaysCenterSingleColumn(m.alwaysCenterSingleColumnFor(workspace))
 	workspace.strip.SetTabSpace(m.tabSpaceFor(workspace))
+	workspace.strip.SetMode(m.modeFor(workspace))
+}
+
+// modeFor returns the layout mode of a workspace and its master column's share
+// of the width.
+func (m *Model) modeFor(workspace *workspaceState) (layout.Mode, float64) {
+	mode, width := m.mode, m.masterWidth
+	if override := m.workspaceLayout(workspace); override != nil {
+		if override.Mode != nil {
+			mode = *override.Mode
+		}
+		if override.MasterWidth != nil {
+			width = *override.MasterWidth
+		}
+	}
+	if workspace.mode != nil {
+		mode = *workspace.mode
+	}
+	if width == 0 {
+		width = layout.DefaultMasterWidth
+	}
+	return mode, width
+}
+
+// SetMode sets the layout mode and the master column's share of the width of
+// the workspaces that do not set them.
+func (m *Model) SetMode(mode layout.Mode, masterWidth float64) {
+	if m.mode == mode && m.masterWidth == masterWidth {
+		return
+	}
+	m.mode, m.masterWidth = mode, masterWidth
+	m.reapplyWorkspaceLayout()
+}
+
+// SetWorkspaceMode gives a workspace, 0 for the active one, a mode of its own:
+// the one after its current mode among modes, else the first.
+func (m *Model) SetWorkspaceMode(id uint64, modes ...layout.Mode) bool {
+	out, workspace := m.workspaceOrActive(id)
+	if workspace == nil || len(modes) == 0 {
+		return false
+	}
+	next := modes[(slices.Index(modes, workspace.strip.Mode())+1)%len(modes)]
+	changed := next != workspace.strip.Mode()
+	workspace.mode = &next
+	m.applyWorkspaceLayout(out, workspace)
+	return changed
+}
+
+// ChangeMasterCount sets how many windows the active workspace's master column
+// holds, or changes the count.
+func (m *Model) ChangeMasterCount(count int, relative bool) bool {
+	return m.activeStripAction(func(w *layout.Workspace) bool {
+		if relative {
+			count += w.MasterCount()
+		}
+		return w.SetMasterCount(count)
+	})
+}
+
+func (m *Model) workspaceOrActive(id uint64) (*outputState, *workspaceState) {
+	if id != 0 {
+		out, _, workspace := m.workspaceLocation(id)
+		return out, workspace
+	}
+	out := m.outputs[m.focusedOutput]
+	if out == nil || len(out.workspaces) == 0 {
+		return nil, nil
+	}
+	return out, out.workspaces[out.active]
 }
 
 // tabSpaceFor returns the room a workspace's tabbed columns keep for their
@@ -640,6 +718,10 @@ func (m *Model) mapWindowOnWorkspace(id uint64, out *outputState, workspace *wor
 		workspace.strip.SetWindowSizeHints(id, hints.minWidth, hints.maxWidth, hints.minHeight, hints.maxHeight)
 	}
 	if size, ok := m.resizedWindows[id]; ok {
+		if workspace.strip.Mode() != layout.ModeScrolling {
+			// It would move the border between the columns.
+			size.width = 0
+		}
 		if placement, ok := workspace.strip.Placement(id); ok && (size.width > 0 || size.height > 0) {
 			workspace.strip.ResizeWindow(id, placement.X, placement.Y, size.width, size.height, layout.ResizeOptions{
 				ResizeWidth: size.width > 0, ResizeHeight: size.height > 0,
@@ -757,7 +839,11 @@ func (m *Model) PreviewWindow(workspaceID uint64, open func(strip *layout.Worksp
 	}
 	scratch := &workspaceState{name: workspace.name, strip: layout.NewWorkspace(out.bounds, out.columnWidth, out.gap)}
 	m.applyWorkspaceLayout(out, scratch)
-	const id = 1
+	const id = math.MaxUint64
+	if workspace.strip.Mode() != layout.ModeScrolling {
+		// The others decide the size.
+		scratch.strip = workspace.strip.ForPreview()
+	}
 	scratch.strip.AddWindow(id)
 	open(scratch.strip, id)
 	return scratch.strip.Placement(id)

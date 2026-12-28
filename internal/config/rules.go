@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 	"github.com/sblinch/kdl-go/document"
 )
 
@@ -33,6 +34,9 @@ type WorkspaceLayout struct {
 	CenterFocusedColumn *CenterFocusedColumn
 	// A nil flag keeps the output's always-center-single-column.
 	AlwaysCenterSingleColumn *bool
+	// A nil mode or master column width keeps the output's.
+	Mode        *layout.Mode
+	MasterWidth *float64
 	// A nil strut set keeps the output's. When present it replaces the
 	// whole set, Niri's merge_clone of the struct, not one edge at a time.
 	Struts *Struts
@@ -608,7 +612,7 @@ func (c *Config) workspaceLayout(node *document.Node, prefix string) (*Workspace
 	if err := childrenOnly(node); err != nil {
 		return nil, err
 	}
-	layout := &WorkspaceLayout{}
+	result := &WorkspaceLayout{}
 	for _, child := range node.Children {
 		switch nodeName(child) {
 		case "gaps":
@@ -616,83 +620,95 @@ func (c *Config) workspaceLayout(node *document.Node, prefix string) (*Workspace
 			if err != nil {
 				return nil, fmt.Errorf("gaps: %w", err)
 			}
-			layout.Gaps = &value
+			result.Gaps = &value
 		case "default-column-width":
 			proportion, fixed, windowsChoose, err := defaultColumnWidth(child)
 			if err != nil {
 				return nil, err
 			}
-			layout.ColumnWidthProportion, layout.FixedColumnWidth = nil, nil
-			layout.WindowsChooseWidth = windowsChoose
+			result.ColumnWidthProportion, result.FixedColumnWidth = nil, nil
+			result.WindowsChooseWidth = windowsChoose
 			if proportion != 0 {
-				layout.ColumnWidthProportion = &proportion
+				result.ColumnWidthProportion = &proportion
 			} else if fixed != 0 {
-				layout.FixedColumnWidth = &fixed
+				result.FixedColumnWidth = &fixed
 			}
 		case "preset-column-widths":
 			presets, err := presetSizeList(child)
 			if err != nil {
 				return nil, fmt.Errorf("preset-column-widths: %w", err)
 			}
-			layout.PresetColumnWidths = presets
+			result.PresetColumnWidths = presets
 		case "preset-window-heights":
 			presets, err := presetSizeList(child)
 			if err != nil {
 				return nil, fmt.Errorf("preset-window-heights: %w", err)
 			}
-			layout.PresetWindowHeights = presets
+			result.PresetWindowHeights = presets
 		case "default-column-display":
 			display, err := columnDisplayArg(child)
 			if err != nil {
 				return nil, fmt.Errorf("default-column-display: %w", err)
 			}
-			layout.DefaultColumnDisplay = &display
+			result.DefaultColumnDisplay = &display
 		case "center-focused-column":
 			mode, err := centerFocusedColumnArg(child)
 			if err != nil {
 				return nil, fmt.Errorf("center-focused-column: %w", err)
 			}
-			layout.CenterFocusedColumn = &mode
+			result.CenterFocusedColumn = &mode
+		case "mode":
+			mode, err := layoutModeArg(child)
+			if err != nil {
+				return nil, err
+			}
+			result.Mode = &mode
+		case "master-width":
+			width, err := rangeArg(child, 0.05, 0.95)
+			if err != nil {
+				return nil, err
+			}
+			result.MasterWidth = &width
 		case "always-center-single-column":
 			on, err := flagArg(child)
 			if err != nil {
 				return nil, fmt.Errorf("always-center-single-column: %w", err)
 			}
-			layout.AlwaysCenterSingleColumn = &on
+			result.AlwaysCenterSingleColumn = &on
 		case "struts":
 			struts, err := strutsBlock(child)
 			if err != nil {
 				return nil, err
 			}
-			layout.Struts = &struts
+			result.Struts = &struts
 		case "focus-ring", "border":
 			rule, err := c.borderRule(child, prefix+nodeName(child))
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", nodeName(child), err)
 			}
 			if nodeName(child) == "focus-ring" {
-				layout.FocusRing = layout.FocusRing.merge(rule)
+				result.FocusRing = result.FocusRing.merge(rule)
 			} else {
-				layout.Border = layout.Border.merge(rule)
+				result.Border = result.Border.merge(rule)
 			}
 		case "shadow":
 			rule, err := c.shadowRule(child)
 			if err != nil {
 				return nil, fmt.Errorf("shadow: %w", err)
 			}
-			layout.Shadow = layout.Shadow.merge(rule)
+			result.Shadow = result.Shadow.merge(rule)
 		case "tab-indicator":
 			part, err := c.tabIndicatorPart(child, prefix+"tab-indicator", false)
 			if err != nil {
 				return nil, fmt.Errorf("tab-indicator: %w", err)
 			}
-			layout.TabIndicator = layout.TabIndicator.merge(part)
+			result.TabIndicator = result.TabIndicator.merge(part)
 		case "background-color":
 			color, err := colorArg(child)
 			if err != nil {
 				return nil, fmt.Errorf("background-color: %w", err)
 			}
-			layout.BackgroundColor = &color
+			result.BackgroundColor = &color
 		case "empty-workspace-above-first", "insert-hint":
 			// Niri takes these for an output, not for a workspace.
 			if prefix != "output.layout." {
@@ -701,10 +717,10 @@ func (c *Config) workspaceLayout(node *document.Node, prefix string) (*Workspace
 			var on bool
 			var err error
 			if nodeName(child) == "insert-hint" {
-				layout.InsertHint, err = insertHintPart(child)
+				result.InsertHint, err = insertHintPart(child)
 			} else {
 				on, err = flagArg(child)
-				layout.EmptyWorkspaceAboveFirst = &on
+				result.EmptyWorkspaceAboveFirst = &on
 			}
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", nodeName(child), err)
@@ -713,7 +729,7 @@ func (c *Config) workspaceLayout(node *document.Node, prefix string) (*Workspace
 			return nil, fmt.Errorf("unexpected node `%s`", nodeName(child))
 		}
 	}
-	return layout, nil
+	return result, nil
 }
 
 func (c *Config) windowRule(node *document.Node) error {
@@ -1164,6 +1180,18 @@ func columnDisplayArg(node *document.Node) (ColumnDisplay, error) {
 		return "", fmt.Errorf("expected normal or tabbed")
 	}
 	return display, nil
+}
+
+func layoutModeArg(node *document.Node) (layout.Mode, error) {
+	value, err := stringArgs(node, 1, 1)
+	if err != nil {
+		return 0, err
+	}
+	mode, err := layout.ParseMode(value[0])
+	if err != nil {
+		return 0, fmt.Errorf("mode: %w", err)
+	}
+	return mode, nil
 }
 
 func centerFocusedColumnArg(node *document.Node) (CenterFocusedColumn, error) {

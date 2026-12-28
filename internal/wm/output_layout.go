@@ -29,6 +29,13 @@ func (m *Model) keepsEmptyAboveFirst(out *outputState) bool {
 // the workspaces that have no default column width of their own.
 func (m *Model) SetWindowsChooseWidth(on bool) { m.windowsChooseWidth = on }
 
+// WorkspaceScrolls reports whether a workspace is in the scrolling mode, where
+// each column has a width of its own.
+func (m *Model) WorkspaceScrolls(workspaceID uint64) bool {
+	workspace := m.workspaceByID(workspaceID)
+	return workspace == nil || workspace.strip.Mode() == layout.ModeScrolling
+}
+
 // WindowsChooseWidth reports whether a new window opens at its own width on a
 // workspace, Niri's empty default-column-width.
 func (m *Model) WindowsChooseWidth(workspaceID uint64) bool {
@@ -71,6 +78,12 @@ func (base *WorkspaceLayout) merged(over *WorkspaceLayout) *WorkspaceLayout {
 	}
 	if over.AlwaysCenterSingleColumn != nil {
 		result.AlwaysCenterSingleColumn = over.AlwaysCenterSingleColumn
+	}
+	if over.Mode != nil {
+		result.Mode = over.Mode
+	}
+	if over.MasterWidth != nil {
+		result.MasterWidth = over.MasterWidth
 	}
 	if over.Struts != nil {
 		result.Struts = over.Struts
