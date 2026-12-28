@@ -118,14 +118,17 @@ func ColumnWidthPixels(available, gap int, proportion float64) int {
 // width, the way Niri's open-maximized does. The window id of zero means the
 // focused window.
 func (w *Workspace) MaximizeColumn(id uint64) bool {
-	columnIndex, _, ok := w.windowTile(id)
+	columnIndex, tileIndex, ok := w.windowTile(id)
 	if !ok {
 		return false
 	}
-	column := &w.columns[columnIndex]
-	if column.fullWidth {
+	if w.columns[columnIndex].fullWidth {
 		return false
 	}
+	if w.mode == ModeMaster {
+		columnIndex = w.ownColumn(w.columns[columnIndex].tiles[tileIndex].id)
+	}
+	column := &w.columns[columnIndex]
 	column.fullWidth = true
 	column.presetWidth = false
 	w.revealFocused()
@@ -180,9 +183,8 @@ func (w *Workspace) SetFullscreen(id uint64, fullscreen bool) bool {
 	if !ok || w.columns[index].fullscreen == fullscreen {
 		return false
 	}
-	if fullscreen && len(w.columns[index].tiles) > 1 && w.columns[index].display != ColumnDisplayTabbed {
-		w.ConsumeOrExpelWindowRight(&id)
-		index, _, _ = w.locationOf(id)
+	if fullscreen {
+		index = w.ownColumn(id)
 	}
 	w.setColumnMode(index, w.columns[index].maximized, fullscreen)
 	index, tileIndex, _ := w.locationOf(id)
@@ -258,8 +260,8 @@ func (w *Workspace) SetMaximized(id uint64, maximize bool) bool {
 	if !ok || w.columns[columnIndex].maximized == maximize {
 		return false
 	}
-	if maximize && len(w.columns[columnIndex].tiles) > 1 && w.columns[columnIndex].display != ColumnDisplayTabbed {
-		w.ConsumeOrExpelWindowRight(&id)
+	if maximize {
+		w.ownColumn(id)
 		columnIndex, tileIndex, _ = w.windowTile(id)
 	}
 	w.setColumnMaximized(columnIndex, maximize)
@@ -278,6 +280,9 @@ func (w *Workspace) SetMaximized(id uint64, maximize bool) bool {
 // window, the way Niri's default-column-display does. The window id of zero
 // means the focused window.
 func (w *Workspace) SetColumnDisplayFor(id uint64, display ColumnDisplay) bool {
+	if w.mode == ModeMaster {
+		return false
+	}
 	columnIndex, _, ok := w.windowTile(id)
 	if !ok || display > ColumnDisplayTabbed {
 		return false
@@ -344,6 +349,9 @@ func (w *Workspace) SetWindowWidth(id uint64, change SizeChange) bool {
 	if !found {
 		return false
 	}
+	if w.mode == ModeMaster {
+		return w.setMasterWidth(columnIndex, change)
+	}
 	current := w.columnWidthAt(columnIndex)
 	// A fixed width names the window, so its tab strip gets extra room.
 	if change.Fixed != 0 && !change.Relative && w.columns[columnIndex].display == ColumnDisplayTabbed &&
@@ -401,6 +409,13 @@ func (w *Workspace) SwitchPresetWindowWidth(id uint64, backwards bool) bool {
 	presets := w.columnPresets()
 	column := &w.columns[columnIndex]
 	current := w.columnWidthAt(columnIndex)
+	if w.mode == ModeMaster {
+		preset := presets[w.presetIndex(presets, current, w.bounds.Width, backwards)]
+		if preset.Fixed {
+			return w.setMasterWidth(columnIndex, SizeChange{Fixed: int(preset.Value)})
+		}
+		return w.setMasterWidth(columnIndex, SizeChange{Proportion: preset.Value * 100})
+	}
 	index := -1
 	if column.presetWidth && !column.fullWidth && !column.maximized {
 		index = column.presetWidthIdx
@@ -438,6 +453,9 @@ func (w *Workspace) ToggleMaximizeColumn() bool {
 	if w.focused < 0 || w.focused >= len(w.columns) {
 		return false
 	}
+	if w.mode == ModeMaster {
+		w.ownColumn(w.columns[w.focused].tiles[w.columns[w.focused].active].id)
+	}
 	column := &w.columns[w.focused]
 	if column.maximized {
 		column.fullWidth = false
@@ -464,6 +482,9 @@ func (w *Workspace) CenterColumn() bool {
 	if w.focusedFloat != 0 {
 		return w.CenterWindow(w.focusedFloat)
 	}
+	if w.mode == ModeMaster {
+		return false
+	}
 	if w.focused < 0 || w.focused >= len(w.columns) {
 		return false
 	}
@@ -476,6 +497,9 @@ func (w *Workspace) CenterColumn() bool {
 // CenterVisibleColumns scrolls the view so the columns that are fully visible
 // sit in the middle of the working area.
 func (w *Workspace) CenterVisibleColumns() bool {
+	if w.mode == ModeMaster {
+		return false
+	}
 	if w.focusedFloat != 0 {
 		return false
 	}
@@ -509,6 +533,9 @@ func (w *Workspace) CenterVisibleColumns() bool {
 // ExpandColumnToAvailableWidth grows the focused column into the space the
 // other visible columns do not use.
 func (w *Workspace) ExpandColumnToAvailableWidth() bool {
+	if w.mode == ModeMaster {
+		return false
+	}
 	if w.focusedFloat != 0 {
 		return false
 	}
@@ -577,7 +604,7 @@ func (w *Workspace) SetWindowHeight(id uint64, change SizeChange) bool {
 		return w.setFloatingSize(index, change, false)
 	}
 	columnIndex, tileIndex, ok := w.windowTile(id)
-	if !ok {
+	if !ok || w.mode == ModeMaster && len(w.columns[columnIndex].tiles) == 1 {
 		return false
 	}
 	current := w.windowHeightAt(columnIndex, tileIndex)
@@ -621,7 +648,7 @@ func (w *Workspace) SwitchPresetWindowHeight(id uint64, backwards bool) bool {
 		return w.switchFloatingPreset(index, backwards, false)
 	}
 	columnIndex, tileIndex, ok := w.windowTile(id)
-	if !ok {
+	if !ok || w.mode == ModeMaster && len(w.columns[columnIndex].tiles) == 1 {
 		return false
 	}
 	current := w.windowHeightAt(columnIndex, tileIndex)

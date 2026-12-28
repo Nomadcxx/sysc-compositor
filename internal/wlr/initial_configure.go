@@ -142,8 +142,12 @@ func setOpeningDisplay(strip *layout.Workspace, id uint64, rules config.WindowRu
 
 // openingColumnWidth is the width a new window opens with: its rules', else for
 // a tiled one its own where the workspace's layout leaves the width to windows.
-// Nil is the layout's default column width.
+// Nil is the layout's default column width, and all there is outside the
+// scrolling mode, where a width would resize the other windows too.
 func (c *Compositor) openingColumnWidth(rules config.WindowRuleResult, workspaceID uint64, floating bool) *config.PresetSize {
+	if !floating && !c.model.WorkspaceScrolls(workspaceID) {
+		return nil
+	}
 	if rules.DefaultColumnWidth == nil && !floating && c.model.WindowsChooseWidth(workspaceID) {
 		return &config.PresetSize{WindowChooses: true}
 	}

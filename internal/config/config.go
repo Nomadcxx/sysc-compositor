@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Nomadcxx/sysc-compositor/internal/bind"
+	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 	"github.com/mazznoer/csscolorparser"
 	"github.com/sblinch/kdl-go"
 	"github.com/sblinch/kdl-go/document"
@@ -151,6 +152,9 @@ type Layout struct {
 	PresetWindowHeights  []PresetSize
 	DefaultColumnDisplay ColumnDisplay
 	CenterFocusedColumn  CenterFocusedColumn
+	Mode                 layout.Mode
+	// MasterWidth is the master column's share of the width.
+	MasterWidth float64
 	// AlwaysCenterSingleColumn centers a lone column whatever
 	// CenterFocusedColumn says.
 	AlwaysCenterSingleColumn bool
@@ -672,7 +676,7 @@ func Default() *Config {
 	return &Config{Environment: map[string]*string{},
 		Input:    Input{Pointers: defaultPointers()},
 		Keyboard: Keyboard{RepeatDelay: 600, RepeatRate: 25},
-		Layout: Layout{Gaps: 16, ColumnWidthProportion: 0.5,
+		Layout: Layout{Gaps: 16, ColumnWidthProportion: 0.5, MasterWidth: layout.DefaultMasterWidth,
 			InsertHint: InsertHint{Color: Color{127.0 / 255, 200.0 / 255, 1, 128.0 / 255}},
 			FocusRing: FocusRing{Width: 4, ActiveColor: Color{127.0 / 255, 200.0 / 255, 1, 1},
 				InactiveColor: Color{80.0 / 255, 80.0 / 255, 80.0 / 255, 1}, UrgentColor: Color{155.0 / 255, 0, 0, 1}},
@@ -1252,6 +1256,18 @@ func (c *Config) layout(n *document.Node) error {
 				return fmt.Errorf("center-focused-column: %w", err)
 			}
 			c.Layout.CenterFocusedColumn = mode
+		case "mode":
+			mode, err := layoutModeArg(child)
+			if err != nil {
+				return err
+			}
+			c.Layout.Mode = mode
+		case "master-width":
+			width, err := rangeArg(child, 0.05, 0.95)
+			if err != nil {
+				return err
+			}
+			c.Layout.MasterWidth = width
 		case "always-center-single-column", "empty-workspace-above-first":
 			on, err := flagArg(child)
 			if err != nil {

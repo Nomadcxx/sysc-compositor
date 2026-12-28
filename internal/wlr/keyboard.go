@@ -1073,6 +1073,12 @@ func (c *Compositor) executeBindAction(action bind.Action) {
 	case bind.ActionFocusMonitorNext:
 		c.FocusMonitorDirection("next")
 		return
+	case bind.ActionSetWorkspaceLayout:
+		c.SetWorkspaceLayout(action.Args)
+		return
+	case bind.ActionSetMasterCount:
+		c.SetMasterCount(action.Count, action.Relative)
+		return
 	case bind.ActionToggleWindowPinned:
 		c.ToggleWindowPinned(nil)
 		return

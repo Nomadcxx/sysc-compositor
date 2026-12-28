@@ -16,6 +16,8 @@ func LayoutFromConfig(cfg *config.Config) *LayoutOptions {
 		PresetWindowHeights:      presetSizes(cfg.Layout.PresetWindowHeights),
 		DefaultColumnDisplay:     configColumnDisplay(cfg.Layout.DefaultColumnDisplay),
 		CenterFocusedColumn:      centerFocusedColumn(cfg.Layout.CenterFocusedColumn),
+		Mode:                     cfg.Layout.Mode,
+		MasterWidth:              cfg.Layout.MasterWidth,
 		AlwaysCenterSingleColumn: cfg.Layout.AlwaysCenterSingleColumn,
 		EmptyWorkspaceAboveFirst: cfg.Layout.EmptyWorkspaceAboveFirst,
 		Struts:                   struts(cfg.Layout.Struts),
@@ -44,6 +46,8 @@ func WorkspaceLayoutFromConfig(layout *config.WorkspaceLayout, tabIndicator conf
 		DefaultColumnDisplay:     columnDisplayPtr(layout.DefaultColumnDisplay),
 		CenterFocusedColumn:      centerFocusedColumnPtr(layout.CenterFocusedColumn),
 		AlwaysCenterSingleColumn: layout.AlwaysCenterSingleColumn,
+		Mode:                     layout.Mode,
+		MasterWidth:              layout.MasterWidth,
 		Struts:                   strutsPtr(layout.Struts),
 		EmptyWorkspaceAboveFirst: layout.EmptyWorkspaceAboveFirst,
 	}

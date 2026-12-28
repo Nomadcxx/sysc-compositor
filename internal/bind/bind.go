@@ -53,6 +53,10 @@ type Action struct {
 	Output        string
 	// Mode is the key mode of switch-mode.
 	Mode string
+	// Count and Relative are set-master-count's. set-workspace-layout has its
+	// layouts in Args.
+	Count    int
+	Relative bool
 	// Scratchpad names the scratchpad of its two actions; empty is the unnamed one.
 	Scratchpad string
 	Focus      bool
@@ -167,6 +171,8 @@ const (
 	ActionToggleTouchpad                 = "toggle-touchpad"
 	ActionMoveWindowToScratchpad         = "move-window-to-scratchpad"
 	ActionSwitchMode                     = "switch-mode"
+	ActionSetWorkspaceLayout             = "set-workspace-layout"
+	ActionSetMasterCount                 = "set-master-count"
 	ActionToggleWindowPinned             = "toggle-window-pinned"
 	ActionToggleScratchpad               = "toggle-scratchpad"
 	ActionSetWorkspaceName               = "set-workspace-name"
@@ -456,6 +462,21 @@ func ParseAction(name string, args []string) (Action, bool, error) {
 		}
 		action.Focus = true
 		return action, true, nil
+	case ActionSetWorkspaceLayout:
+		if _, err := layout.ParseModes(args); err != nil {
+			return Action{}, true, fmt.Errorf("%s: %w", name, err)
+		}
+		action.Args = args
+		return action, true, nil
+	case ActionSetMasterCount:
+		if len(args) != 1 {
+			return Action{}, true, fmt.Errorf("%s takes one count", name)
+		}
+		var err error
+		if action.Count, action.Relative, err = layout.ParseMasterCount(args[0]); err != nil {
+			return Action{}, true, fmt.Errorf("%s: %w", name, err)
+		}
+		return action, true, nil
 	case ActionSwitchMode:
 		if len(args) != 1 || args[0] == "" {
 			return Action{}, true, fmt.Errorf("%s takes one mode name", name)
@@ -616,7 +637,7 @@ func IsSupportedAction(name string) bool {
 		ActionToggleKeyboardShortcutsInhibit, ActionPowerOffMonitors, ActionPowerOnMonitors, ActionSuspend,
 		ActionScreenshotScreen, ActionScreenshotWindow, ActionScreenshot, ActionQuit, ActionShowHotkeyOverlay,
 		ActionSetDynamicCastWindow, ActionSetDynamicCastMonitor, ActionClearDynamicCastTarget,
-		ActionSetWorkspaceName, ActionUnsetWorkspaceName, ActionSwitchMode, ActionMoveWindowToScratchpad, ActionToggleScratchpad,
+		ActionSetWorkspaceName, ActionUnsetWorkspaceName, ActionSwitchMode, ActionSetWorkspaceLayout, ActionSetMasterCount, ActionMoveWindowToScratchpad, ActionToggleScratchpad,
 		ActionMoveWindowToWorkspace, ActionMoveWindowToWorkspaceDown, ActionMoveWindowToWorkspaceUp,
 		ActionMoveColumnToWorkspace, ActionMoveColumnToWorkspaceDown, ActionMoveColumnToWorkspaceUp,
 		ActionMoveWindowToNewWorkspaceBelow, ActionMoveWindowToNewWorkspaceAbove, ActionMoveColumnToNewWorkspaceBelow, ActionMoveColumnToNewWorkspaceAbove,

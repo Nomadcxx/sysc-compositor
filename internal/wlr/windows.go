@@ -594,6 +594,19 @@ func (c *Compositor) SetWindowFloating(id uint64, floating bool) bool {
 	return false
 }
 
+// SetWorkspaceLayout gives the active workspace the layout after its current
+// one among names, else the first of them.
+func (c *Compositor) SetWorkspaceLayout(names []string) bool {
+	modes, err := layout.ParseModes(names)
+	return err == nil && c.applyWorkspaceAction(func(m *wm.Model) bool { return m.SetWorkspaceMode(0, modes...) })
+}
+
+// SetMasterCount sets or changes how many windows the active workspace's
+// master column holds.
+func (c *Compositor) SetMasterCount(count int, relative bool) bool {
+	return c.applyWorkspaceAction(func(m *wm.Model) bool { return m.ChangeMasterCount(count, relative) })
+}
+
 // ToggleWindowPinned pins the window, or the active one, so that it shows on
 // every workspace of its output, or lets it go. A tiled window floats first.
 func (c *Compositor) ToggleWindowPinned(id *uint64) bool {
