@@ -19,6 +19,10 @@ const (
 	// master, the stack, and then the parked ones: each window that takes the
 	// whole area has a column of its own there, in view only while focused.
 	ModeMaster
+	// ModeDwindle divides the area in two for each new window, which shares the
+	// place of the active one. Its windows are the first column, in the order
+	// of the tree, and the parked ones follow as in ModeMaster.
+	ModeDwindle
 )
 
 // DefaultMasterWidth is the master column's share of the width.
@@ -35,14 +39,16 @@ func ParseMode(name string) (Mode, error) {
 		return ModeScrolling, nil
 	case "master":
 		return ModeMaster, nil
+	case "dwindle":
+		return ModeDwindle, nil
 	}
-	return 0, fmt.Errorf("unknown layout %q: expected scrolling or master", name)
+	return 0, fmt.Errorf("unknown layout %q: expected scrolling, master or dwindle", name)
 }
 
 // ParseModes reads the names set-workspace-layout takes.
 func ParseModes(names []string) ([]Mode, error) {
 	if len(names) == 0 {
-		return nil, fmt.Errorf("expected one or more of scrolling and master")
+		return nil, fmt.Errorf("expected one or more of scrolling, master and dwindle")
 	}
 	modes := make([]Mode, len(names))
 	for i, name := range names {
@@ -80,7 +86,7 @@ func (w *Workspace) SetMode(mode Mode, masterWidth float64) {
 	if mode == ModeScrolling {
 		w.unstack()
 	}
-	w.mode = mode
+	w.mode, w.tree = mode, nil
 	w.returnView, w.restoreView = nil, nil
 	w.revealFocused()
 }
@@ -107,6 +113,7 @@ func (w *Workspace) ForPreview() *Workspace {
 		preview.columns[index].tiles = slices.Clone(preview.columns[index].tiles)
 	}
 	preview.floating = slices.Clone(w.floating)
+	preview.tree = w.tree.clone()
 	return &preview
 }
 
@@ -125,7 +132,7 @@ func (w *Workspace) arranged() int {
 	return count
 }
 
-// arrange restores the columns of ModeMaster after a change, in the order
+// arrange restores the columns of ModeMaster and ModeDwindle after a change, in the order
 // the windows are in. A window that was parked goes back to its place.
 func (w *Workspace) arrange() {
 	focused := uint64(0)
@@ -161,8 +168,14 @@ func (w *Workspace) arrange() {
 		tiles = slices.Insert(tiles, index, tile)
 	}
 
+	masters := min(w.MasterCount(), len(tiles))
+	if w.mode == ModeDwindle {
+		w.updateTree(tiles, parked)
+		masters = len(tiles)
+	}
+	w.splitNext = 0
 	w.columns = nil
-	if masters := min(w.MasterCount(), len(tiles)); masters > 0 {
+	if masters > 0 {
 		w.columns = append(w.columns, columnState{tiles: slices.Clone(tiles[:masters])})
 		if masters < len(tiles) {
 			w.columns = append(w.columns, columnState{tiles: slices.Clone(tiles[masters:])})
@@ -270,6 +283,9 @@ func (w *Workspace) flatIndex(column, tile int) int {
 // insertTile puts a tile at a place among the arranged windows.
 func (w *Workspace) insertTile(tile tileState, place int, focus bool) {
 	tile.slot = 0
+	if w.mode == ModeDwindle && w.tree.leaf(tile.id) == nil {
+		w.addSplit(tile.id, w.splitTarget(), true)
+	}
 	arranged := w.arranged()
 	if arranged == 0 {
 		w.columns = slices.Insert(w.columns, 0, columnState{tiles: []tileState{tile}})
@@ -301,6 +317,23 @@ func (w *Workspace) insertTile(tile tileState, place int, focus bool) {
 func (w *Workspace) dropTile(source *Workspace, id uint64, position InsertPosition) {
 	index, tileIndex, _ := source.locationOf(id)
 	tile := source.columns[index].tiles[tileIndex]
+	if w.mode == ModeDwindle {
+		target := uint64(0)
+		if w.arranged() > 0 && position.InColumn {
+			target = w.columns[0].tiles[min(position.Tile, len(w.columns[0].tiles)-1)].id
+		}
+		if target == id {
+			w.FocusWindow(id)
+			return
+		}
+		source.RemoveWindow(id)
+		if target == 0 {
+			target = w.splitTarget()
+		}
+		w.addSplit(id, target, position.After)
+		w.insertTile(tile, 0, true)
+		return
+	}
 	place := w.flatIndex(position.Column, position.Tile)
 	if source == w && !w.parked(index) && w.flatIndex(index, tileIndex) < place {
 		place--
@@ -380,13 +413,7 @@ func (w *Workspace) masterColumnWidth(index int) int {
 // index gets the size asked for. A parked window goes back to its place.
 func (w *Workspace) setMasterWidth(index int, change SizeChange) bool {
 	if w.parked(index) {
-		if w.columns[index].fullscreen {
-			return false
-		}
-		w.columns[index].fullWidth = false
-		w.setColumnMaximized(index, false)
-		w.revealFocused()
-		return true
+		return w.unpark(index)
 	}
 	if w.arranged() < 2 || w.bounds.Width <= w.gap || math.IsNaN(change.Proportion) || math.IsInf(change.Proportion, 0) {
 		return false
@@ -412,11 +439,25 @@ func (w *Workspace) setMasterWidth(index int, change SizeChange) bool {
 	return true
 }
 
+// unpark ends the maximized states of a window that is given a size.
+func (w *Workspace) unpark(index int) bool {
+	if w.columns[index].fullscreen {
+		return false
+	}
+	w.columns[index].fullWidth = false
+	w.setColumnMaximized(index, false)
+	w.revealFocused()
+	return true
+}
+
 // resizeMasterTile is ResizeWindow for the arranged windows, whose edges are
 // shared: the sizes decide where they are.
 func (w *Workspace) resizeMasterTile(index, tileIndex, width, height int, options ResizeOptions) bool {
 	if w.parked(index) {
 		return false
+	}
+	if w.mode == ModeDwindle {
+		return w.resizeDwindleTile(index, tileIndex, width, height, options)
 	}
 	resized := options.ResizeWidth && w.setMasterWidth(index, SizeChange{Fixed: width})
 	if column := &w.columns[index]; options.ResizeHeight && len(column.tiles) > 1 {

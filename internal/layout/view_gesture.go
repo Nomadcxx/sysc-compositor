@@ -15,7 +15,7 @@ func (w *Workspace) ViewOffset() int { return w.viewOffset }
 // SetViewOffset scrolls the view to offset, which a gesture may take past the
 // strip's ends.
 func (w *Workspace) SetViewOffset(offset int) bool {
-	if len(w.columns) == 0 || offset == w.viewOffset || w.mode == ModeMaster {
+	if len(w.columns) == 0 || offset == w.viewOffset || w.mode != ModeScrolling {
 		return false
 	}
 	w.viewOffset = offset
@@ -87,7 +87,7 @@ func (w *Workspace) centeredOffset(index int) int {
 // the closest column edge, and the furthest column that is wholly in view in
 // the gesture's direction takes the focus.
 func (w *Workspace) SettleView(target float64, forward bool) bool {
-	if w.mode == ModeMaster {
+	if w.mode != ModeScrolling {
 		w.arrange()
 		return false
 	}

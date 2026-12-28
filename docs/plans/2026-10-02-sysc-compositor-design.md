@@ -189,7 +189,7 @@ Sections that must parse (niri wiki):
 |---|---|
 | `input {}` | keyboard (xkb, repeat, numlock, `track-layout "window"`), touchpad, mouse, tablet, touch, trackball, focus-follows-mouse, warp-mouse-to-focus |
 | `output "NAME" {}` | mode, scale, transform, position, VRR, off, backdrop |
-| `layout {}` | beyond Niri, also per output and named workspace: `mode "scrolling"` (default) or `"master"`, `master-width 0.55` (the master column's share, 0.05 to 0.95); gaps, struts, preset-column-widths, default-column-width, center-focused-column, focus-ring, border, shadow, tab-indicator, insert-hint |
+| `layout {}` | beyond Niri, also per output and named workspace: `mode "scrolling"` (default), `"master"` or `"dwindle"` (each new window takes half of the focused one's place, side by side where that is wider than tall), `master-width 0.55` (the master column's share, 0.05 to 0.95); gaps, struts, preset-column-widths, default-column-width, center-focused-column, focus-ring, border, shadow, tab-indicator, insert-hint |
 | `binds {}` | no implicit defaults; `repeat=false`, `allow-when-locked`, `cooldown-ms`, `hotkey-overlay-title`; keys, mouse wheels, touchpad |
 | `switch-events {}` | lid, tablet mode |
 | `window-rule {}` | match/exclude (app-id regex, title, is-focused, is-floating, is-urgent, is-window-cast-target, at-startup, …; beyond Niri: `content-type` none/photo/video/game, `xdg-tag` regex, `is-modal`; `open-pinned`); open-on-output/workspace/floating/maximized/fullscreen/focused; default sizes; opacity; clip-to-geometry; geometry-corner-radius; block-out-from; variable-refresh-rate; draw-border-with-background |
