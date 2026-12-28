@@ -284,6 +284,12 @@ type toplevelView struct {
 	touched           uint64
 	focusTimestamp    time.Duration
 	hasFocusTimestamp bool
+
+	// suspended is what the client was told, after hiddenTicks turns of the
+	// fallback timer that found the window hidden.
+	suspended      bool
+	hiddenTicks    int
+	offscreenFrame time.Time
 }
 
 type pointerGeometry struct {
@@ -1875,6 +1881,7 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 		view.captureIdentity = nil
 		c.closeForeignToplevel(view)
 		view.presentationVisible = false
+		view.suspended, view.hiddenTicks = false, 0
 		view.openAnimationStarted = false
 		view.openAnimationFinished = false
 		view.presentationOpacity = 1
