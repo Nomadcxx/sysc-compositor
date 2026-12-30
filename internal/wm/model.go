@@ -2329,6 +2329,16 @@ func (m *Model) ActiveWindow() (uint64, bool) {
 	return out.workspaces[out.active].strip.FocusedWindow()
 }
 
+// WindowOutput is the output of a window that has a place, as Snapshot has it:
+// empty while there is no output at all.
+func (m *Model) WindowOutput(id uint64) (string, bool) {
+	state, ok := m.windows[id]
+	if m.outputs[state.output] == nil {
+		return "", ok
+	}
+	return state.output, ok
+}
+
 // Snapshot returns workspaces and windows in stable output/workspace order.
 func (m *Model) Snapshot() Snapshot {
 	if perf.Enabled() {

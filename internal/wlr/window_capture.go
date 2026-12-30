@@ -182,6 +182,12 @@ func (c *Compositor) queueCaptureSurfaceDamage() {
 	if p == nil || p.surfaceDamageQueued {
 		return
 	}
+	if len(p.sources) == 0 && len(p.frames) == 0 {
+		// Nobody to wake: the next capture only has to see that it changed.
+		c.debugContentChanged()
+		p.generation++
+		return
+	}
 	p.surfaceDamageQueued = true
 	_ = c.Post(func() {
 		p.surfaceDamageQueued = false

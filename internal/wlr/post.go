@@ -43,6 +43,7 @@ var ErrClosed = errors.New("wlr: compositor is closed")
 type postQueue struct {
 	mu     sync.Mutex
 	fns    []func()
+	count  uint64 // of every post, for tests
 	fd     int
 	closed bool
 	source *C.struct_wl_event_source
@@ -60,6 +61,7 @@ func (c *Compositor) Post(fn func()) error {
 		return ErrClosed
 	}
 	q.fns = append(q.fns, fn)
+	q.count++
 	var one [8]byte
 	binary.NativeEndian.PutUint64(one[:], 1)
 	// EAGAIN means the counter is already non-zero: the loop is woken anyway.

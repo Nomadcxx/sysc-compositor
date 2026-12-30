@@ -334,10 +334,8 @@ func outputIdentity(pointer unsafe.Pointer) config.OutputName {
 // output as the M4 fallback while views have no independent output placement.
 func (c *Compositor) outputNameForView(view *toplevelView) string {
 	if c.model != nil {
-		for _, window := range c.model.Snapshot().Windows {
-			if window.ID == view.id {
-				return window.Output
-			}
+		if name, ok := c.model.WindowOutput(view.id); ok {
+			return name
 		}
 	}
 	x, y := c.viewCenter(view)
