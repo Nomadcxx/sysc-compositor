@@ -13,10 +13,13 @@ import (
 	"github.com/Nomadcxx/sysc-compositor/internal/wm"
 )
 
-func TestShadowUsesTopLeftCornerRadius(t *testing.T) {
-	radii := config.CornerRadius{4, 8, 12, 2}
-	if got := shadowCornerRadius(radii, 0); got != 4 {
-		t.Fatalf("shadow corner radius = %d, want top-left radius 4", got)
+func TestShadowFollowsEachCorner(t *testing.T) {
+	radii := config.CornerRadius{4, 0, 12, 2.5}
+	if got := shadowRadii(radii, 3); got != [4]uint16{7, 0, 15, 6} {
+		t.Errorf("shadow radii = %v, want each round corner grown by the spread", got)
+	}
+	if got := shadowRadii(radii, -4); got != [4]uint16{0, 0, 8, 0} {
+		t.Errorf("shadow radii = %v, want each round corner cut by the spread", got)
 	}
 }
 
@@ -25,19 +28,19 @@ func TestShadowStyleMatchesNiriBoxShadow(t *testing.T) {
 	active := makeShadowRenderStyle(shadow, config.CornerRadius{12, 8, 4, 2}, true)
 	// Niri's sigma is softness/2 and SceneFX's is blur_sigma/2, so blur_sigma
 	// is the softness, and the node reaches spread plus softness past the tile.
-	if active.inset != 25 || active.radius != 17 || active.blurSigma != 20 {
-		t.Fatalf("active shadow style = %+v, want inset 25 radius 17 blur sigma 20", active)
+	if active.inset != 25 || active.radii != [4]uint16{17, 13, 9, 7} || active.blurSigma != 20 {
+		t.Fatalf("active shadow style = %+v, want inset 25 radii 17 13 9 7 blur sigma 20", active)
 	}
 	inactive := makeShadowRenderStyle(shadow, config.CornerRadius{12, 8, 4, 2}, false)
 	if inactive.color[3] != float32(0.8*0.75) {
 		t.Errorf("inactive shadow alpha = %v, want configured alpha scaled by 0.75", inactive.color[3])
 	}
 	square := makeShadowRenderStyle(shadow, config.CornerRadius{}, true)
-	if square.radius != 0 {
-		t.Errorf("spread rounded a square-corner window: radius = %d, want 0", square.radius)
+	if square.radii != [4]uint16{} {
+		t.Errorf("spread rounded a square-corner window: radii = %v, want 0", square.radii)
 	}
 	contracted := makeShadowRenderStyle(config.Shadow{Spread: -20}, config.CornerRadius{12, 12, 12, 12}, true)
-	if contracted.inset != -20 || contracted.radius != 0 {
+	if contracted.inset != -20 || contracted.radii != [4]uint16{} {
 		t.Errorf("contracted shadow = %+v, want inset -20 with radius 0", contracted)
 	}
 }

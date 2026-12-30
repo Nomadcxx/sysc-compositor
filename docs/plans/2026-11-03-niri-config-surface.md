@@ -464,9 +464,11 @@ Landed on 2026-11-06 (`a59aeef`). Niri's `background-effect` part parses in
 window and layer rules. Its `blur` applies: true blurs the whole surface when
 the client asked for no ext-background-effect region, false never blurs, and
 unset follows the region. A forced blur gets an effect even when the client
-never bound the protocol. `xray`, `noise` and `saturation` are checked and
-warn: SceneFX takes noise and saturation for the whole scene, and xray needs
-an optimized blur pass that tracks the wallpaper, including a video one.
+never bound the protocol. Since 2026-12-31 `noise` and `saturation` apply to
+one window, layer or popup with our SceneFX fork; the stock library takes them
+for the whole scene. `xray` samples a blurred copy of the background, rebuilt
+when the wallpaper changes; with a noise or saturation of its own, such a
+window blurs anew in each frame that draws it.
 
 Layer rules apply `opacity` (clamped), `geometry-corner-radius`, `shadow` and
 `block-out-from`. The shadow starts from the layout's shadow turned off, as in

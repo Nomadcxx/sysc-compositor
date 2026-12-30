@@ -18,16 +18,7 @@ func TestNiriKeysLoadAndUnappliedOnesWarn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{
-		"layer-rule.background-effect.noise",
-		"layer-rule.background-effect.saturation",
-		"layer-rule.popups.background-effect.noise",
-		"layer-rule.popups.background-effect.saturation",
-		"window-rule.background-effect.noise",
-		"window-rule.background-effect.saturation",
-		"window-rule.popups.background-effect.noise",
-		"window-rule.popups.background-effect.saturation",
-	}
+	var want []string // each is a key of Niri's that has no effect here yet
 	got := slices.Sorted(slices.Values(cfg.Warnings))
 	for _, key := range want {
 		if !slices.Contains(got, key) {

@@ -766,18 +766,28 @@ window-rule {
 		t.Errorf("window background effect = %+v, want blur true and xray false", window)
 	}
 
-	unsupported, err := Parse("effects.kdl", []byte(`
+	effects, err := Parse("effects.kdl", []byte(`
 layer-rule { background-effect { noise 0.1; }; }
-window-rule { background-effect { saturation 2; }; }
+window-rule { background-effect { saturation 2; noise 0.3; }; popups { background-effect { saturation 0; }; }; }
+window-rule { background-effect { noise 0; }; }
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"layer-rule.background-effect.noise",
-		"window-rule.background-effect.saturation"} {
-		if !slices.Contains(unsupported.Warnings, want) {
-			t.Errorf("warnings = %v, want %q", unsupported.Warnings, want)
-		}
+	if len(effects.Warnings) != 0 {
+		t.Errorf("own noise and saturation warn: %v", effects.Warnings)
+	}
+	layer := effects.ResolveLayerRules("a", LayerState{}).BackgroundEffect
+	if layer.Noise == nil || *layer.Noise != 0.1 || layer.Saturation != nil {
+		t.Errorf("layer background effect = %+v, want noise 0.1 only", layer)
+	}
+	resolved := effects.ResolveWindowRules("a", "", UnmappedWindowState(false))
+	window = resolved.BackgroundEffect
+	if window.Noise == nil || *window.Noise != 0 || window.Saturation == nil || *window.Saturation != 2 {
+		t.Errorf("window background effect = %+v, want the later noise 0 and saturation 2", window)
+	}
+	if popups := resolved.Popups.BackgroundEffect; popups.Saturation == nil || *popups.Saturation != 0 || popups.Noise != nil {
+		t.Errorf("popups background effect = %+v, want saturation 0 only", popups)
 	}
 	for src, want := range map[string]string{
 		`layer-rule { opacity "x"; }`:                        "opacity",
