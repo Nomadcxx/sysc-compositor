@@ -52,6 +52,8 @@ func TestSecurityContextHidesPrivilegedGlobals(t *testing.T) {
 		"wp_content_type_manager_v1", "xdg_toplevel_tag_manager_v1", "xdg_wm_dialog_v1",
 		// Moves the pointer only within the window that already has it.
 		"wp_pointer_warp_v1",
+		// Each only delays the frames of the client's own surface.
+		"wp_commit_timing_manager_v1", "wp_fifo_manager_v1",
 	}
 	restricted := []string{
 		"ext_data_control_manager_v1", "ext_foreign_toplevel_image_capture_source_manager_v1",

@@ -581,6 +581,7 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		c.syncTopLayerStacking(data)
 		c.flushWindowState()
 		c.resumeSeenWindows()
+		c.releaseCommitsDue(data)
 		var before C.uint32_t
 		var started time.Time
 		if perf.Enabled() {
@@ -598,16 +599,17 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		c.syncOutputVRR(data)
 		c.lockFrameDone(data)
 		c.updateIdleInhibit()
+		c.clearDrawnBarriers(data)
 	})
 	c.keep(frame)
-	var present *Listener
-	if perf.Enabled() {
-		present = AddListener(unsafe.Pointer(&output.events.present), func(event unsafe.Pointer) {
+	present := AddListener(unsafe.Pointer(&output.events.present), func(event unsafe.Pointer) {
+		c.framePresented(data, event)
+		if perf.Enabled() {
 			e := (*C.struct_wlr_output_event_present)(event)
 			perf.OutputPresent(bool(e.presented), uint32(e.flags))
-		})
-		c.keep(present)
-	}
+		}
+	})
+	c.keep(present)
 
 	// A nested output is sized by the host: Niri tiles the window and the
 	// backend asks for that size. Ignoring the request leaves the output at
@@ -652,6 +654,7 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		delete(c.hdrNotes, data)
 		delete(c.hdrPolicies, data)
 		delete(c.tearing, data)
+		delete(c.pacing.shown, data)
 		c.placeOutputs()
 		c.publishOutputConfiguration()
 		// Losing the last external output brings the laptop panel back.
@@ -660,9 +663,7 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		}
 		delete(c.actionPoweredOff, data)
 		c.drop(frame)
-		if present != nil {
-			c.drop(present)
-		}
+		c.drop(present)
 		c.drop(request)
 		c.drop(commit)
 		c.drop(bind)
@@ -800,6 +801,7 @@ func (c *Compositor) scheduleFrameFallback() {
 	c.frameFallbackTimer = time.AfterFunc(frameFallbackInterval, func() {
 		_ = c.Post(func() {
 			sceneFXSendFallbackFrameDone(unsafe.Pointer(c.scene))
+			c.skipHiddenFrames()
 			c.suspendHiddenWindows()
 			c.startOffscreenTimer()
 			c.scheduleFrameFallback()

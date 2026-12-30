@@ -330,6 +330,9 @@ switch to IPC. The wire contract and `NIRI_SOCKET` remain compatible. The suite 
 
 - pointer-warp: a client may move the pointer within the window that has it, by Niri's rules
 - content-type, xdg-dialog, xdg-toplevel-tag: read by window rules only, so nothing changes without a rule
+- fifo, commit-timing (2026-12-30): a client may queue frames, each shown for at least one refresh and not before
+  its time. A window no output shows has its whole queue let through about once a second, or a
+  frame at a time at `offscreen-fps`
 - xdg-system-bell is left out until the compositor can play the sound. A client that finds it stops playing its
   own (kitty 0.51.1, `ring_audio_bell`)
 

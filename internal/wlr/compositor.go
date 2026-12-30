@@ -294,6 +294,7 @@ type Compositor struct {
 	backgroundEffects       map[unsafe.Pointer]*backgroundEffect
 	backgroundEffectHandle  uintptr
 	clientWarpHandle        cgo.Handle
+	pacing                  pacing
 	scratchpads             []config.Scratchpad
 	scratchpadLaunches      map[string]time.Time    // commands whose window has not come yet
 	layerOrder              []*layerSurface         // creation order
@@ -792,6 +793,9 @@ func NewWith(opts Options) (*Compositor, error) {
 	if err := c.createClientWarp(); err != nil {
 		return nil, err
 	}
+	if err := c.createPacing(); err != nil {
+		return nil, err
+	}
 	if c.seat = C.wlr_seat_create(c.display, cCString("seat0")); c.seat == nil {
 		return nil, errors.New("wlr_seat_create failed")
 	}
@@ -1183,9 +1187,11 @@ func (c *Compositor) Destroy() {
 		c.session = nil
 	}
 	if c.display != nil {
+		c.stopPacing()
 		C.wl_display_destroy(c.display)
 		c.display = nil
 	}
+	c.destroyPacing()
 	c.destroyGlobalFilter()
 	c.destroyBackgroundEffectProtocol()
 	c.destroyClientWarp()
