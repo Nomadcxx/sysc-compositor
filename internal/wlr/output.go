@@ -582,19 +582,17 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		c.flushWindowState()
 		c.resumeSeenWindows()
 		c.releaseCommitsDue(data)
-		var before C.uint32_t
-		var started time.Time
-		if perf.Enabled() {
-			before = output.commit_seq
-			started = time.Now()
-		}
+		before := output.commit_seq
+		frame := drawnFrame{started: pacingNow(), clock: c.screenClock(data)}
 		if c.repaintOutput(data, so) {
 			c.drawn++
 		}
-		if perf.Enabled() {
-			// The repaint can succeed without committing an idle output.
-			perf.OutputFrame(output.commit_seq != before, time.Since(started))
+		// The repaint can succeed without committing an idle output.
+		if output.commit_seq != before {
+			frame.seq = uint32(output.commit_seq)
+			c.pacing.drawn[data] = frame
 		}
+		perf.OutputFrame(output.commit_seq != before, pacingNow()-frame.started)
 		c.logScanout(data, unsafe.Pointer(so))
 		c.syncOutputVRR(data)
 		c.lockFrameDone(data)
@@ -655,6 +653,7 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		delete(c.hdrPolicies, data)
 		delete(c.tearing, data)
 		delete(c.pacing.shown, data)
+		delete(c.pacing.drawn, data)
 		c.placeOutputs()
 		c.publishOutputConfiguration()
 		// Losing the last external output brings the laptop panel back.
