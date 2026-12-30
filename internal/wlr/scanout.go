@@ -39,8 +39,10 @@ const scanoutSettle = 500 * time.Millisecond
 type scanoutState struct{ reason, window string }
 
 // scanoutLog reports when the fullscreen window of one output starts or stops
-// going straight to the screen, without a composition step.
+// getting something, such as going straight to the screen without a
+// composition step.
 type scanoutLog struct {
+	what              string
 	reported, pending scanoutState
 	since             time.Time
 }
@@ -61,11 +63,11 @@ func (l *scanoutLog) observe(now time.Time, reason, window string) (string, bool
 	l.reported = state
 	switch {
 	case window == "":
-		return "direct scanout off", true
+		return l.what + " off", true
 	case reason == "active":
-		return fmt.Sprintf("direct scanout on (%q)", window), true
+		return fmt.Sprintf("%s on (%q)", l.what, window), true
 	}
-	return fmt.Sprintf("direct scanout off: %s (%q)", reason, window), true
+	return fmt.Sprintf("%s off: %s (%q)", l.what, reason, window), true
 }
 
 // scanoutReason is "active", or why the last frame of a scene output was
@@ -74,20 +76,24 @@ func scanoutReason(sceneOutput unsafe.Pointer) string {
 	return C.GoString(C.sysc_scanout_reason(sceneOutput))
 }
 
+func windowLogName(view *toplevelView) string {
+	if id := cString(view.toplevel.app_id); id != "" {
+		return id
+	}
+	return "no app-id"
+}
+
 func (c *Compositor) logScanout(pointer, sceneOutput unsafe.Pointer) {
 	name, window := outputName(pointer), ""
 	if view := c.windowAboveTopLayer(name); view != nil {
-		window = cString(view.toplevel.app_id)
-		if window == "" {
-			window = "no app-id"
-		}
+		window = windowLogName(view)
 	}
 	if c.scanoutLogs == nil {
 		c.scanoutLogs = map[string]*scanoutLog{}
 	}
 	log := c.scanoutLogs[name]
 	if log == nil {
-		log = &scanoutLog{}
+		log = &scanoutLog{what: "direct scanout"}
 		c.scanoutLogs[name] = log
 	}
 	reason := scanoutReason(sceneOutput)

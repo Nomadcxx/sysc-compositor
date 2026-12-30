@@ -6,6 +6,8 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/Nomadcxx/sysc-compositor/internal/config"
+	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 	"github.com/Nomadcxx/sysc-compositor/internal/wlr/testclient"
 )
 
@@ -108,4 +110,99 @@ func TestTearingHintKeepsVsyncPresentation(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-done
+}
+
+// TestTearing: an output that allows it tears for a fullscreen window that asks,
+// or that a rule picks, and draws in step with the screen for everything else
+// and while the driver refuses.
+func TestTearing(t *testing.T) {
+	fullscreenOnHeadless(t, func(c *Compositor, client *testclient.ToplevelClient, view *toplevelView, area layout.Bounds, _ func() string) {
+		var output unsafe.Pointer
+		var commits, torn atomic.Int32
+		var observer *Listener
+		onCompositor(t, c, func() {
+			for candidate := range c.sceneOutputs {
+				if outputName(candidate) == view.outputName {
+					output = candidate
+				}
+			}
+			makeTestMonitor(output)
+			observer = observeTearingCommitsForTest(output, func(tore bool) {
+				commits.Add(1)
+				if tore {
+					torn.Add(1)
+				}
+			})
+			c.keep(observer)
+		})
+		defer onCompositor(t, c, func() {
+			refuseTearingForTest(false)
+			c.drop(observer) // before the output goes
+		})
+		configure := func(allow bool, rule *bool) {
+			onCompositor(t, c, func() {
+				scale := 1.0
+				options := Options{Animations: config.Animations{Off: true},
+					Outputs: []config.OutputConfig{{Name: outputName(output), Scale: &scale, AllowTearing: allow}}}
+				if rule != nil {
+					options.WindowRules = []config.WindowRule{{AllowTearing: rule}}
+				}
+				if err := c.Reconfigure(options); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		// expect draws until five frames in a row did what they should.
+		expect := func(stage string, want bool) {
+			t.Helper()
+			held := 0
+			for i := uint32(1); i <= 60 && held < 5; i++ {
+				drawn, tore := commits.Load(), torn.Load()
+				if err := client.Paint(0xff000000|i, area.Width, area.Height); err != nil {
+					t.Error(err)
+					return
+				}
+				time.Sleep(20 * time.Millisecond)
+				if commits.Load() > drawn && (torn.Load() > tore) == want {
+					held++
+				} else {
+					held = 0
+				}
+			}
+			if held < 5 {
+				t.Errorf("%s: want tearing %v; %d of %d frames tore", stage, want, torn.Load(), commits.Load())
+			}
+		}
+		yes, no := true, false
+		if err := client.SetTearingHint(1); err != nil {
+			t.Error(err)
+			return
+		}
+		expect("asked for, not allowed", false)
+		configure(true, nil)
+		expect("asked for and allowed", true)
+		configure(true, &no)
+		expect("a rule forbids it", false)
+		refuseTearingForTest(true)
+		configure(true, nil)
+		expect("the driver refuses", false)
+		refuseTearingForTest(false)
+		expect("the driver accepts again", true)
+		if err := client.SetTearingHint(0); err != nil {
+			t.Error(err)
+			return
+		}
+		expect("not asked for", false)
+		configure(true, &yes)
+		expect("a rule picks the window", true)
+		onCompositor(t, c, func() {
+			c.sessionLocked = true
+			if c.tearingWindow(output) != nil {
+				t.Error("tears while the session is locked")
+			}
+			c.sessionLocked = false
+			c.SetFullscreen(view.id, false)
+		})
+		expect("not fullscreen", false)
+	})
 }

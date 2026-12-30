@@ -90,7 +90,7 @@ static void sysc_fake_fullscreen_request(struct wlr_xdg_toplevel *toplevel,
 static struct {
 	const struct wlr_output_impl *original;
 	uint32_t refused_format;
-	bool refuse_hdr, refuse_hdr_with_vrr;
+	bool refuse_hdr, refuse_hdr_with_vrr, refuse_tearing;
 } sysc_test_monitor;
 
 static bool sysc_test_monitor_run(struct wlr_output *output, const struct wlr_output_state *state, bool commit) {
@@ -103,6 +103,9 @@ static bool sysc_test_monitor_run(struct wlr_output *output, const struct wlr_ou
 		state->render_format : output->render_format;
 	if (hdr && (sysc_test_monitor.refuse_hdr || (vrr && sysc_test_monitor.refuse_hdr_with_vrr) ||
 			format == sysc_test_monitor.refused_format)) {
+		return false;
+	}
+	if (state->tearing_page_flip && sysc_test_monitor.refuse_tearing) {
 		return false;
 	}
 	struct wlr_output_state rest = *state;
@@ -130,6 +133,9 @@ static void sysc_test_monitor_refuse(bool hdr, bool hdr_with_vrr, uint32_t forma
 	sysc_test_monitor.refuse_hdr = hdr;
 	sysc_test_monitor.refuse_hdr_with_vrr = hdr_with_vrr;
 	sysc_test_monitor.refused_format = format;
+}
+static void sysc_test_monitor_refuse_tearing(bool refuse) {
+	sysc_test_monitor.refuse_tearing = refuse;
 }
 static void sysc_test_monitor_make(struct wlr_output *output) {
 	static struct wlr_output_impl impl;
@@ -376,6 +382,16 @@ func addHDRTestOutput(c *Compositor, width, height uint32) (*headlessTestBackend
 		added = unsafe.Pointer(output)
 	})
 	return backend, added, err
+}
+
+// makeTestMonitor turns a headless output into the one addHDRTestOutput adds.
+func makeTestMonitor(output unsafe.Pointer) {
+	C.sysc_test_monitor_make((*C.struct_wlr_output)(output))
+}
+
+// refuseTearingForTest sets whether that output refuses torn frames.
+func refuseTearingForTest(refuse bool) {
+	C.sysc_test_monitor_refuse_tearing(C.bool(refuse))
 }
 
 // refuseHDRForTest sets what the output of addHDRTestOutput refuses.
