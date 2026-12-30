@@ -352,12 +352,15 @@ Session instance only (display manager / `--session`), same as niri nested-off:
 | `org.gnome.Mutter.ScreenCast` | gnome portal screencast (OBS, Firefox, Chromium). PipeWire streams. Window + monitor + **dynamic cast target**. `block-out-from` window-rule |
 | `org.gnome.Shell.Screenshot` | gnome screenshot portal |
 | `org.gnome.Shell.Introspect` | window list for portal |
+| `org.gnome.Shell` | key grabs for the GlobalShortcuts portal; only `xdg-desktop-portal-gnome` may call it |
 | `org.freedesktop.ScreenSaver` | inhibit / lock |
 | `org.freedesktop.a11y.KeyboardMonitor` | Orca key grab |
 | `org.freedesktop.locale1` client | default xkb from systemd-localed |
 | login1 | sleep / lid |
 
 Screencast is PipeWire. Without PipeWire, log and disable ScreenCast like niri does.
+
+Global shortcuts: the owner's binds win over an app's, nothing fires while locked, and a held key is released when the session locks, suspends or leaves its TTY. The portal does not draw its own confirmation: it calls `org.gnome.Settings.GlobalShortcutsProvider`, which gnome-control-center or a desktop shell has to serve. Without one, an app's request fails and nothing is grabbed.
 
 Also ship / document `xdg-desktop-portal-gnome` + `xdg-desktop-portal-gtk` as the portal pair, not wlr-only. wlr screencopy remains for grim and sysc-shell fallback.
 

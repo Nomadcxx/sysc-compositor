@@ -348,6 +348,10 @@ func (c *Compositor) watchSessionResume() {
 		return
 	}
 	c.keep(AddListener(unsafe.Pointer(&c.session.events.active), func(unsafe.Pointer) {
+		if !bool(c.session.active) {
+			// Another TTY gets the releases from here on.
+			c.releaseGlobalShortcuts()
+		}
 		if bool(c.session.active) && c.outputConfigOnResume {
 			_ = c.Post(func() {
 				if c.outputConfigOnResume {

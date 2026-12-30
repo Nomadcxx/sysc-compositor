@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/Nomadcxx/sysc-compositor/internal/a11y"
+	"github.com/Nomadcxx/sysc-compositor/internal/bind"
 	"github.com/Nomadcxx/sysc-compositor/internal/config"
 	"github.com/Nomadcxx/sysc-compositor/internal/session"
 	"github.com/Nomadcxx/sysc-compositor/internal/wlr"
@@ -48,6 +49,21 @@ func (s *Server) StartDBus(sessionMode bool) {
 		} else {
 			s.keyMonitor = monitor
 			s.c.SetKeyboardMonitor(monitor.ProcessKey)
+		}
+	}
+	if s.shortcuts == nil {
+		shortcuts, err := session.StartGlobalShortcuts(func(shortcuts []bind.GlobalShortcut) {
+			s.postSessionUpdate(func() { s.c.SetGlobalShortcuts(shortcuts) })
+		})
+		if err != nil {
+			os.Stderr.WriteString("sysc-compositor: org.gnome.Shell: " + err.Error() + "\n")
+		} else {
+			s.shortcuts = shortcuts
+			s.c.SetGlobalShortcutHandler(func(id uint32, pressed bool, time uint32) {
+				// The app still gets its key without one.
+				token, _ := s.c.CreateActivationToken()
+				shortcuts.Fire(id, pressed, time, token)
+			})
 		}
 	}
 	if s.announcer == nil {

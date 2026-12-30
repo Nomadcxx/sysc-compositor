@@ -39,6 +39,7 @@ type Server struct {
 	powerKeyLock   *os.File
 	screenSaver    *session.ScreenSaver
 	keyMonitor     *session.KeyboardMonitor
+	shortcuts      *session.GlobalShortcuts
 	announcer      sessionAnnouncer
 	a11yWorkspace  uint64
 	portal         *session.Portal
@@ -667,6 +668,11 @@ func (s *Server) Destroy() {
 		s.c.SetKeyboardMonitor(nil)
 		s.keyMonitor.Close()
 		s.keyMonitor = nil
+	}
+	if s.shortcuts != nil {
+		s.c.SetGlobalShortcutHandler(nil)
+		s.shortcuts.Close()
+		s.shortcuts = nil
 	}
 	if s.powerKeyLock != nil {
 		_ = s.powerKeyLock.Close()
