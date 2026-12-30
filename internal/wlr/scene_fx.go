@@ -353,6 +353,48 @@ static bool sysc_test_snapshot_acquire_point(void) {
 	return ok && timeline.WLR_PRIVATE.n_refs == 1;
 }
 
+// Our SceneFX fork can round each corner of a shadow and give a blur its own
+// noise and saturation. With the stock one a shadow takes the top-left radius.
+typedef void (*sysc_shadow_corners_func)(struct wlr_scene_shadow *, struct fx_corner_radii);
+typedef void (*sysc_blur_effects_func)(struct wlr_scene_blur *, float, float);
+
+static void *sysc_scene_symbol(void **symbol, bool *looked, const char *name) {
+	if (!*looked) {
+		*looked = true;
+		*symbol = dlsym(RTLD_DEFAULT, name);
+	}
+	return *symbol;
+}
+
+static void sysc_scene_shadow_set_corners(struct wlr_scene_shadow *shadow, int tl, int tr, int br, int bl) {
+	static void *symbol;
+	static bool looked;
+	sysc_shadow_corners_func set = (sysc_shadow_corners_func)sysc_scene_symbol(&symbol, &looked,
+		"wlr_scene_shadow_set_corner_radii");
+	if (set != NULL) {
+		set(shadow, corner_radii_new(tl, tr, br, bl));
+	} else {
+		wlr_scene_shadow_set_corner_radius(shadow, tl);
+	}
+}
+
+static sysc_blur_effects_func sysc_blur_effects(void) {
+	static void *symbol;
+	static bool looked;
+	return (sysc_blur_effects_func)sysc_scene_symbol(&symbol, &looked, "wlr_scene_blur_set_effects");
+}
+
+static bool sysc_can_set_blur_effects(void) {
+	return sysc_blur_effects() != NULL;
+}
+
+static void sysc_scene_blur_set_effects(struct wlr_scene_node *node, float noise, float saturation) {
+	sysc_blur_effects_func set = sysc_blur_effects();
+	if (set != NULL) {
+		set(wlr_scene_blur_from_node(node), noise, saturation);
+	}
+}
+
 // Our SceneFX fork can keep a node inside a box in layout coordinates; the stock
 // one cannot.
 typedef void (*sysc_set_clip_box_func)(struct wlr_scene_node *, const struct wlr_box *);
@@ -759,7 +801,9 @@ static void sysc_scene_send_fallback_frame_done(void *node) {
 import "C"
 
 import (
+	"log"
 	"slices"
+	"sync"
 	"unsafe"
 
 	"github.com/Nomadcxx/sysc-compositor/internal/layout"
@@ -905,6 +949,29 @@ func sceneFXCreateBlurNode(parent unsafe.Pointer, width, height int) unsafe.Poin
 	return unsafe.Pointer(&blur.node)
 }
 
+// sceneFXOwnBlurEffects reports whether a blur can have its own noise and
+// saturation.
+func sceneFXOwnBlurEffects() bool { return bool(C.sysc_can_set_blur_effects()) }
+
+var logSceneBlurEffects = sync.OnceFunc(func() {
+	log.Print("sysc-compositor: background-effect noise and saturation need the sysc build of SceneFX; using the blur section's")
+})
+
+// sceneFXSetBlurEffects gives a blur its own noise and saturation, or the
+// blur section's where nil. The stock SceneFX always draws the section's.
+func sceneFXSetBlurEffects(node unsafe.Pointer, noise, saturation *float64) {
+	value := func(own *float64) C.float {
+		if own == nil {
+			return -1
+		}
+		return C.float(*own)
+	}
+	if (noise != nil || saturation != nil) && !sceneFXOwnBlurEffects() {
+		logSceneBlurEffects()
+	}
+	C.sysc_scene_blur_set_effects((*C.struct_wlr_scene_node)(node), value(noise), value(saturation))
+}
+
 func sceneFXPlaceBelow(node, sibling unsafe.Pointer) {
 	C.wlr_scene_node_place_below((*C.struct_wlr_scene_node)(node), (*C.struct_wlr_scene_node)(sibling))
 }
@@ -968,12 +1035,12 @@ func sceneFXShadowClipWidth(node unsafe.Pointer) int {
 	return int(C.sysc_scene_shadow_clip_width((*C.struct_wlr_scene_node)(node)))
 }
 
-func sceneFXShadowUpdate(node unsafe.Pointer, x, y, width, height, radius int, softness float64, color [4]float32) {
+func sceneFXShadowUpdate(node unsafe.Pointer, x, y, width, height int, radii [4]uint16, softness float64, color [4]float32) {
 	shadow := (*C.struct_wlr_scene_shadow)(node)
 	rgba := [4]C.float{C.float(color[0]), C.float(color[1]), C.float(color[2]), C.float(color[3])}
 	C.wlr_scene_node_set_position(&shadow.node, C.int(x), C.int(y))
 	C.wlr_scene_shadow_set_size(shadow, C.int(width), C.int(height))
-	C.wlr_scene_shadow_set_corner_radius(shadow, C.int(radius))
+	C.sysc_scene_shadow_set_corners(shadow, C.int(radii[0]), C.int(radii[1]), C.int(radii[2]), C.int(radii[3]))
 	C.wlr_scene_shadow_set_blur_sigma(shadow, C.float(softness))
 	C.wlr_scene_shadow_set_color(shadow, &rgba[0])
 }

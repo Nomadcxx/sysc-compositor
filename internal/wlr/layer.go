@@ -584,7 +584,7 @@ func (c *Compositor) applyLayerAppearance(l *layerSurface) {
 	inset := style.inset
 	offsetX, offsetY := int(math.Round(shadow.OffsetX)), int(math.Round(shadow.OffsetY))
 	sceneFXShadowUpdate(l.shadowNode, -inset+offsetX, -inset+offsetY,
-		max(1, width+2*inset), max(1, height+2*inset), style.radius, style.blurSigma, style.color)
+		max(1, width+2*inset), max(1, height+2*inset), style.radii, style.blurSigma, style.color)
 	if shadow.DrawBehindWindow {
 		sceneFXShadowClip(l.shadowNode, 0, 0, 0, 0, [4]uint16{})
 	} else {

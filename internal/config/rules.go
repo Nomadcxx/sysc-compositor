@@ -308,10 +308,13 @@ type BackgroundEffectRule struct {
 	Blur *bool
 	// Xray selects the backdrop. Nil leaves the surface's default in effect.
 	Xray *bool
+	// Noise and Saturation are the blur section's when nil.
+	Noise, Saturation *float64
 }
 
 func (r BackgroundEffectRule) merge(part BackgroundEffectRule) BackgroundEffectRule {
-	return BackgroundEffectRule{Blur: cmp.Or(part.Blur, r.Blur), Xray: cmp.Or(part.Xray, r.Xray)}
+	return BackgroundEffectRule{Blur: cmp.Or(part.Blur, r.Blur), Xray: cmp.Or(part.Xray, r.Xray),
+		Noise: cmp.Or(part.Noise, r.Noise), Saturation: cmp.Or(part.Saturation, r.Saturation)}
 }
 
 // LayerMatch is one match or exclude line of a layer rule. Its properties are
@@ -918,7 +921,7 @@ func (c *Config) windowRule(node *document.Node) error {
 			}
 		case "background-effect":
 			var part BackgroundEffectRule
-			part, err = c.backgroundEffectRule(child, "window-rule.background-effect")
+			part, err = backgroundEffectRule(child)
 			if err == nil {
 				rule.BackgroundEffect = rule.BackgroundEffect.merge(part)
 			}
@@ -1117,7 +1120,7 @@ func (c *Config) layerRule(node *document.Node) error {
 			}
 			rule.Shadow = rule.Shadow.merge(part)
 		case "background-effect":
-			part, err := c.backgroundEffectRule(child, "layer-rule.background-effect")
+			part, err := backgroundEffectRule(child)
 			if err != nil {
 				return fmt.Errorf("background-effect: %w", err)
 			}
@@ -1331,7 +1334,7 @@ func (c *Config) popupsRule(node *document.Node, prefix string) (PopupsRule, err
 			rule.GeometryCornerRadius = &value
 		case "background-effect":
 			var part BackgroundEffectRule
-			part, err = c.backgroundEffectRule(child, prefix+".background-effect")
+			part, err = backgroundEffectRule(child)
 			rule.BackgroundEffect = rule.BackgroundEffect.merge(part)
 		default:
 			err = fmt.Errorf("unexpected key")
@@ -1343,9 +1346,8 @@ func (c *Config) popupsRule(node *document.Node, prefix string) (PopupsRule, err
 	return rule, nil
 }
 
-// backgroundEffectRule parses Niri's background-effect part. Per-surface
-// noise and saturation warn because SceneFX sets them for the whole scene.
-func (c *Config) backgroundEffectRule(node *document.Node, prefix string) (BackgroundEffectRule, error) {
+// backgroundEffectRule parses Niri's background-effect part.
+func backgroundEffectRule(node *document.Node) (BackgroundEffectRule, error) {
 	var rule BackgroundEffectRule
 	if len(node.Arguments) != 0 || len(node.Properties) != 0 {
 		return rule, fmt.Errorf("background-effect takes child nodes only")
@@ -1363,10 +1365,15 @@ func (c *Config) backgroundEffectRule(node *document.Node, prefix string) (Backg
 				rule.Xray = &value
 			}
 		case "noise", "saturation":
-			if _, err := boundedNumber(child, 0, 1000); err != nil {
+			value, err := boundedNumber(child, 0, 1000)
+			if err != nil {
 				return rule, err
 			}
-			c.addWarning(prefix + "." + name)
+			if name == "noise" {
+				rule.Noise = &value
+			} else {
+				rule.Saturation = &value
+			}
 		default:
 			return rule, fmt.Errorf("unexpected node `%s`", name)
 		}

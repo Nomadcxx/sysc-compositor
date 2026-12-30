@@ -47,9 +47,8 @@ type backgroundEffect struct {
 	// children of the window's scene tree, which can be destroyed first.
 	blurGone   map[unsafe.Pointer]*Listener
 	blurParent unsafe.Pointer
-	// ruleBlur is the rule blur last drawn, to redraw when a rule changes it.
-	ruleBlur       *bool
-	ruleXray       *bool
+	// rule is what was last drawn, to redraw when a rule changes it.
+	rule           config.BackgroundEffectRule
 	cachedBlur     bool
 	commit         *Listener
 	rootCommit     *Listener
@@ -172,14 +171,15 @@ func (c *Compositor) syncRuleBackgroundEffects() {
 	}
 	for _, effect := range c.backgroundEffects {
 		rule := c.backgroundEffectRule(effect.root)
-		if !sameBool(rule.Blur, effect.ruleBlur) || !sameBool(rule.Xray, effect.ruleXray) {
-			effect.ruleBlur, effect.ruleXray = rule.Blur, rule.Xray
+		if !sameValue(rule.Blur, effect.rule.Blur) || !sameValue(rule.Xray, effect.rule.Xray) ||
+			!sameValue(rule.Noise, effect.rule.Noise) || !sameValue(rule.Saturation, effect.rule.Saturation) {
+			effect.rule = rule
 			c.syncBackgroundEffect(effect)
 		}
 	}
 }
 
-func sameBool(a, b *bool) bool {
+func sameValue[T comparable](a, b *T) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
@@ -274,6 +274,9 @@ func (c *Compositor) syncBackgroundEffect(effect *backgroundEffect) {
 		clipped, radii = roundedToGeometry(clipped, view.geometry(), view.cornerRadii)
 	}
 	c.syncBackgroundEffectNodes(effect, unsafe.Pointer(parent), unsafe.Pointer(surfaceNode), int(x), int(y), clipped, radii, c.effectUsesBackdrop(effect, parent, rule.Xray))
+	for _, node := range effect.blurNodes {
+		sceneFXSetBlurEffects(node, rule.Noise, rule.Saturation)
+	}
 }
 
 // roundedToGeometry cuts blur rectangles to a window's geometry and rounds

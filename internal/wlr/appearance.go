@@ -37,11 +37,15 @@ func fitCornerRadii(radii config.CornerRadius, width, height float64) config.Cor
 	return radii
 }
 
-func shadowCornerRadius(radii config.CornerRadius, spread int) int {
-	if radii[0] <= 0 {
-		return 0
+// shadowRadii grows the round corners by the shadow's spread and leaves the
+// square ones square.
+func shadowRadii(radii config.CornerRadius, spread int) [4]uint16 {
+	for i, radius := range radii {
+		if radius > 0 {
+			radii[i] = math.Ceil(max(0, radius+float64(spread)))
+		}
 	}
-	return int(math.Ceil(max(0, radii[0]+float64(spread))))
+	return sceneFXRadii(radii)
 }
 
 // shadowRenderStyle maps Niri's shadow onto a SceneFX shadow node. Niri
@@ -51,7 +55,7 @@ func shadowCornerRadius(radii config.CornerRadius, spread int) int {
 type shadowRenderStyle struct {
 	// inset is how far the node's edge lies outside the tile's.
 	inset     int
-	radius    int
+	radii     [4]uint16
 	blurSigma float64
 	color     [4]float32
 }
@@ -62,7 +66,6 @@ func makeShadowRenderStyle(shadow config.Shadow, radii config.CornerRadius, acti
 		spread = -spread
 	}
 	softness := max(0, shadow.Softness)
-	radius := shadowCornerRadius(radii, spread)
 	color := shadow.Color
 	switch {
 	case active:
@@ -72,7 +75,7 @@ func makeShadowRenderStyle(shadow config.Shadow, radii config.CornerRadius, acti
 		color.A *= 0.75
 	}
 	// ponytail: SceneFX shadow geometry rounds to logical pixels; M15 mixed-DPI work can align it to physical pixels.
-	return shadowRenderStyle{inset: spread + int(math.Ceil(softness)), radius: radius,
+	return shadowRenderStyle{inset: spread + int(math.Ceil(softness)), radii: shadowRadii(radii, spread),
 		blurSigma: softness, color: premultipliedColor(color)}
 }
 
@@ -258,7 +261,7 @@ func (c *Compositor) syncViewDecorations(view *toplevelView) {
 		offsetX, offsetY := int(math.Round(shadow.OffsetX)), int(math.Round(shadow.OffsetY))
 		width, height := max(1, tileWidth+2*inset), max(1, tileHeight+2*inset)
 		sceneFXShadowUpdate(view.shadowNode, tileX-inset+offsetX, tileY-inset+offsetY,
-			width, height, style.radius, style.blurSigma, style.color)
+			width, height, style.radii, style.blurSigma, style.color)
 		// Niri cuts the shadow out from under the tile unless it is drawn behind.
 		if shadow.DrawBehindWindow {
 			sceneFXShadowClip(view.shadowNode, 0, 0, 0, 0, [4]uint16{})

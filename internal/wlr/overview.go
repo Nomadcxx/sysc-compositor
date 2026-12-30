@@ -657,10 +657,10 @@ func (c *Compositor) syncOverviewScene() {
 				node := r.nodes[key]
 				delete(r.nodes, key)
 				if node == nil {
-					node = sceneFXCreateShadow(unsafe.Pointer(c.overviewTree), width, height, style.radius, style.blurSigma, style.color)
+					node = sceneFXCreateShadow(unsafe.Pointer(c.overviewTree), width, height, 0, style.blurSigma, style.color)
 				}
 				if node != nil {
-					sceneFXShadowUpdate(node, bounds.X-inset+x, bounds.Y-inset+y, width, height, style.radius, style.blurSigma, style.color)
+					sceneFXShadowUpdate(node, bounds.X-inset+x, bounds.Y-inset+y, width, height, style.radii, style.blurSigma, style.color)
 					sceneFXShadowClip(node, inset-x, inset-y, bounds.Width, bounds.Height, [4]uint16{})
 					c.overviewWorkspaceNodes[key] = node
 					r.order = append(r.order, (*C.struct_wlr_scene_node)(node))
