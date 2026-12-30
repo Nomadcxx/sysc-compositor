@@ -205,7 +205,7 @@ static void sysc_debug_opaque_buffer(struct wlr_scene_buffer *buffer, int x, int
 enum sysc_tearing { SYSC_TEARING_UNTRIED, SYSC_TEARING_ACCEPTED, SYSC_TEARING_REFUSED };
 static bool sysc_debug_repaint(struct wlr_scene_output *so, struct wlr_output_layer *overlay,
 		bool overlays, bool tint, bool opaque, bool finish, bool restrict_format,
-		bool tear, enum sysc_tearing *tearing) {
+		bool tear, enum sysc_tearing *tearing, void *timer) {
 	if (!wlr_scene_output_needs_frame(so)) {
 		return true;
 	}
@@ -215,7 +215,8 @@ static bool sysc_debug_repaint(struct wlr_scene_output *so, struct wlr_output_la
 	if (opaque || (restrict_format && !sysc_debug_format_matches(so))) {
 		so->scene->WLR_PRIVATE.direct_scanout = false;
 	}
-	bool ok = wlr_scene_output_build_state(so, &state, NULL);
+	bool ok = wlr_scene_output_build_state(so, &state,
+			&(struct wlr_scene_output_state_options){.timer = timer});
 	so->scene->WLR_PRIVATE.direct_scanout = saved_scanout;
 	if (!ok) {
 		wlr_output_state_finish(&state);
@@ -464,7 +465,8 @@ func (c *Compositor) repaintOutput(pointer unsafe.Pointer, scene *C.struct_wlr_s
 		}()
 	}
 	if state == nil {
-		return bool(C.wlr_scene_output_commit(scene, nil))
+		return bool(C.wlr_scene_output_commit(scene, &C.struct_wlr_scene_output_state_options{
+			timer: (*C.struct_wlr_scene_timer)(c.drawTimer(pointer))}))
 	}
 	output := (*C.struct_wlr_output)(pointer)
 	if !rebuilding && c.debugConfig.SkipCursorOnlyUpdatesDuringVRR && output.adaptive_sync_status == C.WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED && state.content == c.debugRuntime.content {
@@ -472,7 +474,7 @@ func (c *Compositor) repaintOutput(pointer unsafe.Pointer, scene *C.struct_wlr_s
 	}
 	var answer C.enum_sysc_tearing
 	ok = bool(C.sysc_debug_repaint(scene, state.overlay, C.bool(c.debugConfig.EnableOverlayPlanes), C.bool(c.debugRuntime.tint), C.bool(c.debugRuntime.opaque), C.bool(c.debugConfig.WaitForFrameCompletionBeforeQueueing), C.bool(c.debugConfig.RestrictPrimaryScanoutToMatchingFormat),
-		C.bool(c.wantTearing(pointer)), &answer))
+		C.bool(c.wantTearing(pointer)), &answer, c.drawTimer(pointer)))
 	if answer != C.SYSC_TEARING_UNTRIED {
 		c.tearingAnswered(pointer, answer == C.SYSC_TEARING_ACCEPTED)
 	}

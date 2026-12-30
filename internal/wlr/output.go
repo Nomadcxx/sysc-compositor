@@ -550,6 +550,41 @@ func clampModeSize(v C.int32_t) uint16 {
 	return uint16(v)
 }
 
+// drawOutput draws an output's next frame, held back until waited if not 0.
+func (c *Compositor) drawOutput(data unsafe.Pointer, waited time.Duration) {
+	output := (*C.struct_wlr_output)(data)
+	so, adopted := c.sceneOutputs[data]
+	if !adopted {
+		return
+	}
+	if c.syncOutputHDR(data, so) {
+		return // the frame after the switch draws the scene
+	}
+	before := output.commit_seq
+	frame := drawnFrame{started: pacingNow(), waited: waited, clock: c.screenClock(data)}
+	c.syncTopLayerStacking(data)
+	c.flushWindowState()
+	c.resumeSeenWindows()
+	c.releaseCommitsDue(data)
+	repaint := pacingNow()
+	if c.repaintOutput(data, so) {
+		c.drawn++
+	}
+	done := pacingNow()
+	frame.took = done - frame.started
+	// The repaint can succeed without committing an idle output.
+	if output.commit_seq != before {
+		frame.seq = uint32(output.commit_seq)
+		c.pacing.drawn[data] = frame
+	}
+	perf.OutputFrame(output.commit_seq != before, done-repaint)
+	c.logScanout(data, unsafe.Pointer(so))
+	c.syncOutputVRR(data)
+	c.lockFrameDone(data)
+	c.updateIdleInhibit()
+	c.clearDrawnBarriers(data)
+}
+
 // handleNewOutput brings up an output the backend just announced and gives it a
 // scene output so clients paint into the nested session rather than nowhere.
 func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
@@ -571,33 +606,9 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 	// by the listener's own pointer, so no frame ever found its scene output
 	// and nothing was drawn. An output the config turned off has none.
 	frame := AddListener(unsafe.Pointer(&output.events.frame), func(unsafe.Pointer) {
-		so, adopted := c.sceneOutputs[data]
-		if !adopted {
-			return
+		if !c.postponeFrame(data) {
+			c.drawOutput(data, 0)
 		}
-		if c.syncOutputHDR(data, so) {
-			return // the frame after the switch draws the scene
-		}
-		c.syncTopLayerStacking(data)
-		c.flushWindowState()
-		c.resumeSeenWindows()
-		c.releaseCommitsDue(data)
-		before := output.commit_seq
-		frame := drawnFrame{started: pacingNow(), clock: c.screenClock(data)}
-		if c.repaintOutput(data, so) {
-			c.drawn++
-		}
-		// The repaint can succeed without committing an idle output.
-		if output.commit_seq != before {
-			frame.seq = uint32(output.commit_seq)
-			c.pacing.drawn[data] = frame
-		}
-		perf.OutputFrame(output.commit_seq != before, pacingNow()-frame.started)
-		c.logScanout(data, unsafe.Pointer(so))
-		c.syncOutputVRR(data)
-		c.lockFrameDone(data)
-		c.updateIdleInhibit()
-		c.clearDrawnBarriers(data)
 	})
 	c.keep(frame)
 	present := AddListener(unsafe.Pointer(&output.events.present), func(event unsafe.Pointer) {
@@ -654,6 +665,7 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		delete(c.tearing, data)
 		delete(c.pacing.shown, data)
 		delete(c.pacing.drawn, data)
+		c.stopLateDrawing(data)
 		c.placeOutputs()
 		c.publishOutputConfiguration()
 		// Losing the last external output brings the laptop panel back.

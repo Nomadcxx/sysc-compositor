@@ -110,11 +110,12 @@ type pacing struct {
 	source   *C.struct_wl_event_source
 	shown    map[unsafe.Pointer]time.Duration // when each output last showed a frame
 	drawn    map[unsafe.Pointer]drawnFrame    // what each output has yet to show
+	late     map[unsafe.Pointer]*lateOutput   // the outputs with late-drawing
 }
 
 func (c *Compositor) createPacing() error {
 	c.pacing = pacing{surfaces: map[unsafe.Pointer]*pacedSurface{}, shown: map[unsafe.Pointer]time.Duration{},
-		drawn: map[unsafe.Pointer]drawnFrame{}, timer: C.sysc_pacing_timer_open()}
+		drawn: map[unsafe.Pointer]drawnFrame{}, late: map[unsafe.Pointer]*lateOutput{}, timer: C.sysc_pacing_timer_open()}
 	if c.pacing.timer < 0 {
 		return errors.New("the frame timer could not be created")
 	}
@@ -272,9 +273,10 @@ func (c *Compositor) framePresented(output, event unsafe.Pointer) {
 	}
 	delete(c.pacing.drawn, output)
 	if missed, timed := frame.missed(shown); timed {
+		c.learnFromFrame(output, frame, missed, uint32(present.flags))
 		perf.FrameShown(missed, shown-frame.started)
 		if c.frameTimed != nil {
-			c.frameTimed(missed, shown-frame.started)
+			c.frameTimed(frame, missed, shown-frame.started)
 		}
 	}
 }
@@ -286,6 +288,11 @@ func (c *Compositor) setPacingTimer() {
 			first = commit.draw
 		}
 	}
+	for _, late := range c.pacing.late {
+		if late.at != 0 && (first == 0 || late.at < first) {
+			first = late.at
+		}
+	}
 	C.sysc_pacing_timer_set(c.pacing.timer, C.int64_t(first))
 }
 
@@ -294,6 +301,7 @@ func sysc_pacing_timer_fired(compositor C.uintptr_t) {
 	c := cgo.Handle(compositor).Value().(*Compositor)
 	now := pacingNow()
 	c.releaseTimed(func(commit timedCommit) bool { return commit.draw <= now })
+	c.drawPostponed(now)
 	c.setPacingTimer() // also makes the timer unreadable again
 }
 

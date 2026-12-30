@@ -188,7 +188,7 @@ Sections that must parse (niri wiki):
 | Section | Notes |
 |---|---|
 | `input {}` | keyboard (xkb, repeat, numlock, `track-layout "window"`), touchpad, mouse, tablet, touch, trackball, focus-follows-mouse, warp-mouse-to-focus |
-| `output "NAME" {}` | mode, scale, transform, position, VRR, off, backdrop; beyond Niri: `hdr`, `allow-tearing` (a fullscreen window that asks for it, or that a window rule picks, reaches the screen without waiting for the next refresh; off by default) |
+| `output "NAME" {}` | mode, scale, transform, position, VRR, off, backdrop; beyond Niri: `hdr`, `allow-tearing` (a fullscreen window that asks for it, or that a window rule picks, reaches the screen without waiting for the next refresh; off by default), `late-drawing` (each frame starts as close to the refresh as drawing allows, from measured CPU and GPU time and the refreshes missed so far, for newer input and content; does nothing under VRR; off by default) |
 | `layout {}` | beyond Niri, also per output and named workspace: `mode "scrolling"` (default), `"master"` or `"dwindle"` (each new window takes half of the focused one's place, side by side where that is wider than tall), `master-width 0.55` (the master column's share, 0.05 to 0.95); gaps, struts, preset-column-widths, default-column-width, center-focused-column, focus-ring, border, shadow, tab-indicator, insert-hint |
 | `binds {}` | no implicit defaults; `repeat=false`, `allow-when-locked`, `cooldown-ms`, `hotkey-overlay-title`; keys, mouse wheels, touchpad |
 | `switch-events {}` | lid, tablet mode |

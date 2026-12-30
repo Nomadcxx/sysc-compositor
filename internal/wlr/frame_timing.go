@@ -6,7 +6,9 @@ import "time"
 type drawnFrame struct {
 	seq     uint32
 	started time.Duration
-	clock   screenClock // as it was when the drawing started
+	took    time.Duration // without what the GPU did after
+	waited  time.Duration // when it was to be drawn, if it was held back
+	clock   screenClock   // as it was when the drawing started
 }
 
 // missed is how many refreshes the frame showed after the first it could have

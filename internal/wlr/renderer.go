@@ -140,6 +140,7 @@ func (c *Compositor) recoverRenderer() error {
 		}
 	}()
 	c.finishAnimationShaders()
+	c.releaseDrawTimers()
 	oldRenderer, oldAllocator := c.renderer, c.alloc
 	c.drop(c.rendererLost)
 	c.renderer, c.alloc = renderer, allocator
