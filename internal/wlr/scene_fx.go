@@ -730,10 +730,30 @@ static void sysc_scene_node_send_fallback_frame_done(struct wlr_scene_node *node
 	wlr_surface_send_frame_done(scene_surface->surface, now);
 }
 
-static void sysc_scene_send_fallback_frame_done(void *scene) {
+// sysc_scene_tree_on_output reports whether an output shows any surface of the
+// tree.
+static bool sysc_scene_tree_on_output(struct wlr_scene_node *node) {
+	if (node->type == WLR_SCENE_NODE_TREE) {
+		struct wlr_scene_node *child;
+		wl_list_for_each(child, &wlr_scene_tree_from_node(node)->children, link) {
+			if (sysc_scene_tree_on_output(child)) {
+				return true;
+			}
+		}
+		return false;
+	}
+	if (node->type != WLR_SCENE_NODE_BUFFER) {
+		return false;
+	}
+	struct wlr_scene_surface *scene_surface =
+		wlr_scene_surface_try_from_buffer(wlr_scene_buffer_from_node(node));
+	return scene_surface != NULL && sysc_surface_has_pacing_output(scene_surface->surface);
+}
+
+static void sysc_scene_send_fallback_frame_done(void *node) {
 	struct timespec now;
 	clock_gettime(CLOCK_MONOTONIC, &now);
-	sysc_scene_node_send_fallback_frame_done(&((struct wlr_scene *)scene)->tree.node, &now);
+	sysc_scene_node_send_fallback_frame_done(node, &now);
 }
 */
 import "C"
@@ -974,8 +994,13 @@ func sceneFXNodeEnabled(node unsafe.Pointer) bool {
 
 // sceneFXSendFallbackFrameDone answers the frame callbacks of every mapped
 // surface no output repaint reaches.
-func sceneFXSendFallbackFrameDone(scene unsafe.Pointer) {
-	C.sysc_scene_send_fallback_frame_done(scene)
+func sceneFXSendFallbackFrameDone(node unsafe.Pointer) {
+	C.sysc_scene_send_fallback_frame_done(node)
+}
+
+// sceneFXTreeOnOutput reports whether an output shows any surface of a tree.
+func sceneFXTreeOnOutput(tree unsafe.Pointer) bool {
+	return bool(C.sysc_scene_tree_on_output((*C.struct_wlr_scene_node)(tree)))
 }
 
 // sceneFXNodeDestroySignal is the node's destroy signal, for a listener.

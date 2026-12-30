@@ -181,6 +181,9 @@ type WindowRule struct {
 	// scroll-factor; nil means one.
 	ScrollFactor        *float64
 	VariableRefreshRate *bool
+	// OffscreenFPS keeps a window drawing at about this rate while it is
+	// hidden, Niri's offscreen-fps.
+	OffscreenFPS *float64
 	// Decorations merge field by field over the window's workspace layout,
 	// and over each other in rule order.
 	Decorations
@@ -220,6 +223,9 @@ type WindowRuleResult struct {
 	// scroll-factor; nil means one.
 	ScrollFactor        *float64
 	VariableRefreshRate *bool
+	// OffscreenFPS keeps a window drawing at about this rate while it is
+	// hidden, Niri's offscreen-fps.
+	OffscreenFPS *float64
 	// Decorations merge field by field over the window's workspace layout,
 	// and over each other in rule order.
 	Decorations
@@ -354,6 +360,7 @@ func ResolveWindowRules(rules []WindowRule, appID, title string, state WindowSta
 		applyRuleValue(&result.DefaultFloatingPosition, rule.DefaultFloatingPosition)
 		applyRuleValue(&result.ScrollFactor, rule.ScrollFactor)
 		applyRuleValue(&result.VariableRefreshRate, rule.VariableRefreshRate)
+		applyRuleValue(&result.OffscreenFPS, rule.OffscreenFPS)
 		result.Decorations = result.Decorations.merge(rule.Decorations)
 		result.BackgroundEffect = result.BackgroundEffect.merge(rule.BackgroundEffect)
 		applyRuleValue(&result.DrawBorderWithBackground, rule.DrawBorderWithBackground)
@@ -824,6 +831,12 @@ func (c *Config) windowRule(node *document.Node) error {
 			value, err = parseCornerRadius(child)
 			if err == nil {
 				rule.GeometryCornerRadius = &value
+			}
+		case "offscreen-fps":
+			var value float64
+			value, err = rangeArg(child, 0, 30)
+			if err == nil {
+				rule.OffscreenFPS = &value
 			}
 		case "scroll-factor":
 			var value float64

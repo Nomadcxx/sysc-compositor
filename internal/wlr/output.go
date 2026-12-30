@@ -580,6 +580,7 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		}
 		c.syncTopLayerStacking(data)
 		c.flushWindowState()
+		c.resumeSeenWindows()
 		var before C.uint32_t
 		var started time.Time
 		if perf.Enabled() {
@@ -798,6 +799,8 @@ func (c *Compositor) scheduleFrameFallback() {
 	c.frameFallbackTimer = time.AfterFunc(frameFallbackInterval, func() {
 		_ = c.Post(func() {
 			sceneFXSendFallbackFrameDone(unsafe.Pointer(c.scene))
+			c.suspendHiddenWindows()
+			c.startOffscreenTimer()
 			c.scheduleFrameFallback()
 		})
 	})

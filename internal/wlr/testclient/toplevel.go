@@ -71,7 +71,7 @@ static const struct wl_message sysc_idle_wm_base_requests[] = {
 };
 static const struct wl_message sysc_idle_wm_base_events[] = {{"ping", "u", NULL}};
 static const struct wl_interface sysc_idle_wm_base_interface = {
-	"xdg_wm_base", 5, 4, sysc_idle_wm_base_requests, 1, sysc_idle_wm_base_events,
+	"xdg_wm_base", 6, 4, sysc_idle_wm_base_requests, 1, sysc_idle_wm_base_events,
 };
 static const struct wl_message sysc_idle_xdg_surface_requests[] = {
 	{"destroy", "", NULL},
@@ -513,6 +513,7 @@ struct sysc_idle_client {
 	int first_width, first_height; // of the first configure since it was unmapped
 	bool configured_maximized;
 	bool configured_resizing;
+	bool configured_suspended;
 	uint32_t capabilities; // a bit for each xdg_toplevel.wm_capabilities value
 	bool configured;
 	int events[SYSC_IDLE_EVENTS];
@@ -550,7 +551,7 @@ static void sysc_idle_global(void *data, struct wl_registry *registry,
 	} else if (strcmp(interface, "zwlr_virtual_pointer_manager_v1") == 0) {
 		c->virtual_pointer_manager = wl_registry_bind(registry, name, &sysc_virtual_pointer_manager_interface, 2);
 	} else if (strcmp(interface, "xdg_wm_base") == 0) {
-		c->wm_base = wl_registry_bind(registry, name, &sysc_idle_wm_base_interface, 5);
+		c->wm_base = wl_registry_bind(registry, name, &sysc_idle_wm_base_interface, 6);
 	} else if (strcmp(interface, "ext_idle_notifier_v1") == 0) {
 		c->notifier = wl_registry_bind(registry, name, &sysc_idle_notifier_interface, 1);
 	} else if (strcmp(interface, "zwp_idle_inhibit_manager_v1") == 0) {
@@ -615,13 +616,15 @@ static void sysc_idle_toplevel_configure(void *data, struct wl_proxy *proxy,
 		c->first_width = width;
 		c->first_height = height;
 	}
-	c->configured_maximized = c->configured_resizing = false;
+	c->configured_maximized = c->configured_resizing = c->configured_suspended = false;
 	uint32_t *state;
 	wl_array_for_each(state, states) {
 		if (*state == 1) { // xdg_toplevel.state.maximized
 			c->configured_maximized = true;
 		} else if (*state == 3) { // xdg_toplevel.state.resizing
 			c->configured_resizing = true;
+		} else if (*state == 9) { // xdg_toplevel.state.suspended
+			c->configured_suspended = true;
 		}
 	}
 }
@@ -2034,6 +2037,12 @@ func (c *ToplevelClient) InhibitShortcuts() error {
 func (c *ToplevelClient) Resizing() (bool, error) {
 	err := c.SyncInput()
 	return bool(c.state.configured_resizing), err
+}
+
+// Suspended reports whether the last configure carried the suspended state.
+func (c *ToplevelClient) Suspended() (bool, error) {
+	err := c.SyncInput()
+	return bool(c.state.configured_suspended), err
 }
 
 // Capabilities is what the compositor said it supports, a bit for each

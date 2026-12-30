@@ -531,6 +531,7 @@ func sysc_capture_source_event(handle C.uintptr_t, kind, value C.int) {
 	switch kind {
 	case 0:
 		s.started++
+		s.c.resumeSeenWindows()
 		s.lastPaint = value != 0
 	case 1:
 		s.started--

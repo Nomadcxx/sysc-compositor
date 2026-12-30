@@ -267,6 +267,7 @@ type Compositor struct {
 	animations         map[animationKey]*runningAnimation
 	animationTimer     *time.Timer
 	frameFallbackTimer *time.Timer
+	offscreenTimer     *time.Timer
 	keyboardMonitor    func(a11y.Key, time.Duration) a11y.Decision
 	a11y               a11yState
 	activeWorkspaces   map[string]activeWorkspace
@@ -1105,6 +1106,10 @@ func (c *Compositor) Destroy() {
 	if c.frameFallbackTimer != nil {
 		c.frameFallbackTimer.Stop()
 		c.frameFallbackTimer = nil
+	}
+	if c.offscreenTimer != nil {
+		c.offscreenTimer.Stop()
+		c.offscreenTimer = nil
 	}
 	for _, view := range c.views {
 		c.closeForeignToplevel(view)
