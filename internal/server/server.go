@@ -210,7 +210,7 @@ func (s *Server) refreshNiriState() {
 		windows = append(windows, toNiriWindow(window, tile, output))
 	}
 	for _, window := range s.c.Windows() {
-		if window.InHiddenScratchpad {
+		if window.Hidden {
 			tile := wm.WindowSnapshot{ID: window.ID, Tile: layout.Placement{Floating: true,
 				X: window.X, Y: window.Y, Width: window.Width, Height: window.Height}}
 			windows = append(windows, toNiriWindow(window, tile, ipc.Output{}))

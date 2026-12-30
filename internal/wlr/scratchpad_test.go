@@ -51,8 +51,8 @@ func TestScratchpadHidesARealWindow(t *testing.T) {
 				}
 				for _, window := range c.Windows() {
 					if window.ID == view.id {
-						if window.InHiddenScratchpad != hidden {
-							t.Errorf("%s: listed as hidden %t", step, window.InHiddenScratchpad)
+						if window.Hidden != hidden {
+							t.Errorf("%s: listed as hidden %t", step, window.Hidden)
 						}
 						return
 					}

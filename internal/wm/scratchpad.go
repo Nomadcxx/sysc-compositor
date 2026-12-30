@@ -67,7 +67,7 @@ func (m *Model) hideScratchWindow(id uint64) bool {
 	}
 	m.SetFullscreen(id, false)
 	m.SetMaximized(id, false)
-	m.RemoveWindow(id) // which keeps the floating rectangle
+	m.removeWindow(id) // which keeps the floating rectangle
 	window.hidden, window.area = true, out.bounds
 	m.leaveScratchpad(id)
 	m.scratchpad = append(m.scratchpad, window)

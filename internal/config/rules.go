@@ -184,6 +184,9 @@ type WindowRule struct {
 	// AllowTearing overrides the window's own request on an output that
 	// allows tearing.
 	AllowTearing *bool
+	// Terminal marks a window whose place an app started from it takes, and
+	// Swallow false keeps an app from taking it.
+	Terminal, Swallow *bool
 	// OffscreenFPS keeps a window drawing at about this rate while it is
 	// hidden, Niri's offscreen-fps.
 	OffscreenFPS *float64
@@ -229,6 +232,9 @@ type WindowRuleResult struct {
 	// AllowTearing overrides the window's own request on an output that
 	// allows tearing.
 	AllowTearing *bool
+	// Terminal marks a window whose place an app started from it takes, and
+	// Swallow false keeps an app from taking it.
+	Terminal, Swallow *bool
 	// OffscreenFPS keeps a window drawing at about this rate while it is
 	// hidden, Niri's offscreen-fps.
 	OffscreenFPS *float64
@@ -368,6 +374,8 @@ func ResolveWindowRules(rules []WindowRule, appID, title string, state WindowSta
 		applyRuleValue(&result.VariableRefreshRate, rule.VariableRefreshRate)
 		applyRuleValue(&result.AllowTearing, rule.AllowTearing)
 		applyRuleValue(&result.OffscreenFPS, rule.OffscreenFPS)
+		applyRuleValue(&result.Terminal, rule.Terminal)
+		applyRuleValue(&result.Swallow, rule.Swallow)
 		result.Decorations = result.Decorations.merge(rule.Decorations)
 		result.BackgroundEffect = result.BackgroundEffect.merge(rule.BackgroundEffect)
 		applyRuleValue(&result.DrawBorderWithBackground, rule.DrawBorderWithBackground)
@@ -857,7 +865,7 @@ func (c *Config) windowRule(node *document.Node) error {
 			if err == nil {
 				rule.Opacity = &value
 			}
-		case "clip-to-geometry", "draw-border-with-background", "tiled-state", "baba-is-float", "variable-refresh-rate", "allow-tearing":
+		case "clip-to-geometry", "draw-border-with-background", "tiled-state", "baba-is-float", "variable-refresh-rate", "allow-tearing", "terminal", "swallow":
 			var value bool
 			value, err = boolArg(child)
 			if err == nil {
@@ -872,6 +880,10 @@ func (c *Config) windowRule(node *document.Node) error {
 					rule.VariableRefreshRate = &value
 				case "allow-tearing":
 					rule.AllowTearing = &value
+				case "terminal":
+					rule.Terminal = &value
+				case "swallow":
+					rule.Swallow = &value
 				default:
 					rule.BabaIsFloat = &value
 				}
@@ -1392,3 +1404,9 @@ func asciiEqualFold(a, b string) bool {
 	}
 	return true
 }
+
+// IsTerminal reports that an app started from the window takes its place.
+func (r WindowRuleResult) IsTerminal() bool { return r.Terminal != nil && *r.Terminal }
+
+// Swallows reports that the window may take the place of its terminal.
+func (r WindowRuleResult) Swallows() bool { return r.Swallow == nil || *r.Swallow }

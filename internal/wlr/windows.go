@@ -48,8 +48,9 @@ type WindowInfo struct {
 	IsFocused         bool
 	FocusTimestamp    time.Duration
 	HasFocusTimestamp bool
-	// InHiddenScratchpad: the window has no workspace until it is shown.
-	InHiddenScratchpad bool
+	// Hidden: the window has no workspace until it is shown. It is in a
+	// scratchpad, or swallowed by an app started from it.
+	Hidden bool
 }
 
 // Windows lists toplevels, most recently focused first by either seat, then
@@ -81,20 +82,24 @@ func (c *Compositor) Windows() []WindowInfo {
 				width, height = int(g.width), int(g.height)
 			}
 		}
-		pid := int(C.sysc_surface_pid(v.toplevel.base.surface))
-		if c.surfaceCredentialsUnknown(v.toplevel.base.surface) {
-			pid = 0
-		}
 		out = append(out, WindowInfo{
 			ID: v.id, AppID: cStringPointer(v.toplevel.app_id), Title: cStringPointer(v.toplevel.title),
-			PID: pid,
+			PID: c.viewPID(v),
 			X:   x, Y: y, Width: width, Height: height,
 			Output: c.outputNameForView(v), IsFocused: c.keyboardFocusedView() == v,
 			FocusTimestamp: v.focusTimestamp, HasFocusTimestamp: v.hasFocusTimestamp,
-			InHiddenScratchpad: c.model != nil && c.model.InHiddenScratchpad(v.id),
+			Hidden: c.model != nil && c.model.IsHidden(v.id),
 		})
 	}
 	return out
+}
+
+// viewPID is the process of a window's client, or 0 where that is not known.
+func (c *Compositor) viewPID(view *toplevelView) int {
+	if c.surfaceCredentialsUnknown(view.toplevel.base.surface) {
+		return 0
+	}
+	return int(C.sysc_surface_pid(view.toplevel.base.surface))
 }
 
 func cStringPointer(value *C.char) *string {
@@ -143,6 +148,16 @@ func (c *Compositor) mapWindowWithRules(view *toplevelView, clientFullscreen boo
 	c.syncTiledState(view)
 	// The workspace's part joins when the model places the window.
 	c.resolveViewDecorations(view, nil)
+	if terminal := c.terminalOf(view, result); terminal != nil && c.model.SwallowWindow(terminal.id, view.id) {
+		// The size is the terminal's, so the opening sizes do not apply.
+		if workspace, ok := workspaceOfWindow(c.model.Snapshot(), view.id); ok {
+			c.resolveViewDecorations(view, workspace.Name)
+		}
+		if fullscreen := result.OpenFullscreen; clientFullscreen && fullscreen == nil || fullscreen != nil && *fullscreen {
+			c.model.SetFullscreen(view.id, true)
+		}
+		return c.focusedView == terminal
+	}
 	snapshot := c.model.Snapshot()
 	workspaceID, output, parent := c.openTarget(view, snapshot, clientFullscreen)
 	takesFocus, mapped := true, false
@@ -480,7 +495,7 @@ func (c *Compositor) focusWindowID(id uint64) bool {
 func (c *Compositor) FocusWindowPrevious() bool {
 	var previous *toplevelView
 	for _, view := range c.views {
-		if view == c.focusedView || view.toplevel == nil || !view.mapped || c.model != nil && c.model.InHiddenScratchpad(view.id) || !bool(view.toplevel.base.surface.mapped) {
+		if view == c.focusedView || view.toplevel == nil || !view.mapped || c.model != nil && c.model.IsHidden(view.id) || !bool(view.toplevel.base.surface.mapped) {
 			continue
 		}
 		if previous == nil || focusedMoreRecently(view, previous) {

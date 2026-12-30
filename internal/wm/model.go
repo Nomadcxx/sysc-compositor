@@ -127,7 +127,9 @@ type Model struct {
 	urgent       map[uint64]bool
 	pinned       map[uint64]bool
 	// scratchpad is in the order its hidden windows come back.
-	scratchpad      []scratchWindow
+	scratchpad []scratchWindow
+	// swallowed is keyed by the window that has the place.
+	swallowed       map[uint64]swallowed
 	sizeHints       map[uint64]windowSizeHints
 	focusedOutput   string
 	nextWorkspaceID uint64
@@ -205,6 +207,7 @@ func New(workspaces ...WorkspaceConfig) *Model {
 		windowedFull:    map[uint64]bool{},
 		urgent:          map[uint64]bool{},
 		pinned:          map[uint64]bool{},
+		swallowed:       map[uint64]swallowed{},
 		sizeHints:       map[uint64]windowSizeHints{},
 		nextWorkspaceID: 1,
 		workspaceConfig: append([]WorkspaceConfig(nil), workspaces...),
@@ -877,8 +880,17 @@ func (m *Model) WorkspaceIDByName(name string) (uint64, bool) {
 
 // RemoveWindow removes an unmapped window from its workspace but retains its
 // resized dimensions until DestroyWindow, while the stable toplevel ID lives.
-// It returns the new active window on that workspace, when one remains.
+// It returns the new active window on that workspace, when one remains. A
+// window it swallowed gets its place back.
 func (m *Model) RemoveWindow(id uint64) (uint64, bool) {
+	delete(m.swallowed, m.SwallowedBy(id))
+	if m.releaseSwallowed(id) {
+		return m.ActiveWindow()
+	}
+	return m.removeWindow(id)
+}
+
+func (m *Model) removeWindow(id uint64) (uint64, bool) {
 	state, ok := m.windows[id]
 	if !ok {
 		if i := m.scratchIndex(id); i >= 0 {
