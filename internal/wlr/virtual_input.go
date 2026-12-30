@@ -187,6 +187,9 @@ func (c *Compositor) releaseVirtualKeyboard(v *virtualKeyboard) {
 			time_msec: nowMsec(), state: C.WL_KEYBOARD_KEY_STATE_RELEASED}
 		c.forwardKeyboardKey(v.keyboard, &event)
 	}
+	for key := range v.suppressed {
+		c.endGlobalShortcut(v.keyboard, key, uint32(nowMsec()))
+	}
 	clear(v.held)
 	clear(v.suppressed)
 	delete(c.keyboardRoutes, v.keyboard)

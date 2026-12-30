@@ -268,6 +268,7 @@ type Compositor struct {
 	frameFallbackTimer *time.Timer
 	offscreenTimer     *time.Timer
 	keyboardMonitor    func(a11y.Key, time.Duration) a11y.Decision
+	globalShortcuts    globalShortcuts
 	a11y               a11yState
 	activeWorkspaces   map[string]activeWorkspace
 	// floatingOrder is the floating windows' stack in the scene, bottom first.

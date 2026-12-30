@@ -127,6 +127,15 @@ static bool sysc_keysym_matches(struct wlr_keyboard *keyboard, uint32_t keycode,
 		return false;
 	}
 	xkb_keysym_t wanted = xkb_keysym_from_name(name, XKB_KEYSYM_CASE_INSENSITIVE);
+	if (wanted == XKB_KEY_NoSymbol) {
+		// Mutter's rule, which the GNOME portal relies on: AudioMute is
+		// XF86AudioMute.
+		char prefixed[64];
+		int length = snprintf(prefixed, sizeof(prefixed), "XF86%s", name);
+		if (length > 0 && (size_t)length < sizeof(prefixed)) {
+			wanted = xkb_keysym_from_name(prefixed, XKB_KEYSYM_CASE_INSENSITIVE);
+		}
+	}
 	xkb_keysym_t sym = sysc_bind_keysym(keyboard->xkb_state, keycode);
 	return wanted != XKB_KEY_NoSymbol && sym != XKB_KEY_NoSymbol &&
 		xkb_keysym_to_lower(sym) == xkb_keysym_to_lower(wanted);
@@ -513,6 +522,7 @@ func (c *Compositor) keyboardGroupLeft(data unsafe.Pointer) {
 	for _, key := range unsafe.Slice((*C.uint32_t)(array.data), int(array.size)/4) {
 		event := C.struct_wlr_keyboard_key_event{keycode: key, time_msec: nowMsec(), state: C.WL_KEYBOARD_KEY_STATE_RELEASED}
 		delete(c.suppressedKeys, uint32(key))
+		c.endGlobalShortcut(c.keyboard, uint32(key), uint32(nowMsec()))
 		c.forwardKeyboardKey(c.keyboard, &event)
 	}
 }
@@ -572,6 +582,9 @@ func (c *Compositor) handleKeyboardKeyFrom(keyboard *C.struct_wlr_keyboard, supp
 	defer func() { c.bindingKeyboard = previous }()
 	event := (*C.struct_wlr_keyboard_key_event)(data)
 	keycode := uint32(event.keycode)
+	// Before anything can take the key: its release ends the shortcut, and a
+	// second press means the release went missing.
+	c.endGlobalShortcut(keyboard, keycode, uint32(event.time_msec))
 	if keyboard == c.keyboard {
 		c.userActivity(event.state == C.WL_KEYBOARD_KEY_STATE_PRESSED)
 		if c.keyboardMonitor != nil && c.a11yConsumedKey(keyboard, suppressed, event) {
@@ -624,6 +637,10 @@ func (c *Compositor) handleKeyboardKeyFrom(keyboard *C.struct_wlr_keyboard, supp
 			if binding.Repeat {
 				c.startKeyboardRepeat(binding)
 			}
+			return
+		}
+		if c.beginGlobalShortcut(keyboard, keycode, uint32(event.time_msec)) {
+			suppressed[keycode] = true
 			return
 		}
 	} else {
@@ -866,6 +883,8 @@ func (c *Compositor) executeBindAction(action bind.Action) {
 	case bind.ActionSuspend:
 		// Only a session on a seat of its own may, not one nested in another.
 		if c.session != nil && c.suspend != nil {
+			// The key's release may be lost to the suspend.
+			c.releaseGlobalShortcuts()
 			c.suspend()
 		}
 		return

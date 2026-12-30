@@ -335,6 +335,7 @@ func (c *Compositor) allOutputsOff() bool {
 func (c *Compositor) setSessionLocked(locked bool) {
 	c.sessionLocked = locked
 	if locked {
+		c.releaseGlobalShortcuts()
 		c.cancelNativeDrag()
 	}
 	c.updateInjectedInputGate()

@@ -64,7 +64,7 @@ func TestNestedServerDoesNotAcquirePortalNames(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer conn.Close()
-			for _, name := range []string{"org.gnome.Mutter.DisplayConfig", "org.gnome.Mutter.ServiceChannel", "org.gnome.Shell.Introspect", "org.gnome.Shell.Screenshot", "org.gnome.Mutter.ScreenCast", "org.freedesktop.ScreenSaver", "org.freedesktop.a11y.Manager"} {
+			for _, name := range []string{"org.gnome.Mutter.DisplayConfig", "org.gnome.Mutter.ServiceChannel", "org.gnome.Shell", "org.gnome.Shell.Introspect", "org.gnome.Shell.Screenshot", "org.gnome.Mutter.ScreenCast", "org.freedesktop.ScreenSaver", "org.freedesktop.a11y.Manager"} {
 				var owned bool
 				if err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, name).Store(&owned); err != nil {
 					t.Fatal(err)
