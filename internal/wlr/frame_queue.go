@@ -99,6 +99,16 @@ func (s screenClock) next(now time.Duration) time.Duration {
 	return s.last + ((now-s.last)/s.refresh+1)*s.refresh
 }
 
+// showsAt is when a frame drawn now shows, on an output whose clock is that of
+// its full refresh rate. With VRR it shows at once, but not sooner than a
+// refresh after the last one.
+func (s screenClock) showsAt(now time.Duration, vrr bool) time.Duration {
+	if vrr && now-s.last > s.refresh {
+		return now
+	}
+	return s.next(now)
+}
+
 // drawAt is when to draw a frame for it to show at target or right after, or 0
 // for now.
 func (s screenClock) drawAt(target, now time.Duration) time.Duration {

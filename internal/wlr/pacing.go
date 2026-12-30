@@ -252,12 +252,23 @@ func (c *Compositor) queueCommit(paced *pacedSurface) {
 	}
 }
 
-func (c *Compositor) screenClock(pointer unsafe.Pointer) screenClock {
-	output := (*C.struct_wlr_output)(pointer)
-	if output == nil || output.refresh <= 0 || output.adaptive_sync_status == C.WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED {
+func (c *Compositor) screenClock(output unsafe.Pointer) screenClock {
+	clock, vrr := c.outputClock(output)
+	if vrr {
 		return screenClock{}
 	}
-	return screenClock{last: c.pacing.shown[pointer], refresh: time.Duration(1e12 / int64(output.refresh))}
+	return clock
+}
+
+// outputClock is the output's clock at its full refresh rate, and whether VRR
+// lets it show a frame later than that.
+func (c *Compositor) outputClock(pointer unsafe.Pointer) (clock screenClock, vrr bool) {
+	output := (*C.struct_wlr_output)(pointer)
+	if output == nil || output.refresh <= 0 {
+		return screenClock{}, false
+	}
+	return screenClock{last: c.pacing.shown[pointer], refresh: time.Duration(1e12 / int64(output.refresh))},
+		output.adaptive_sync_status == C.WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED
 }
 
 func (c *Compositor) framePresented(output, event unsafe.Pointer) {

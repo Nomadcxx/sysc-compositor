@@ -510,6 +510,7 @@ func (c *Compositor) reapplyLayerRules() {
 	}
 	c.syncRuleBackgroundEffects()
 	c.syncBobbing(time.Now())
+	c.scheduleAnimationTick()
 }
 
 func (l *layerSurface) namespace() string { return C.GoString(l.surface.namespace) }

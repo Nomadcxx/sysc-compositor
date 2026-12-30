@@ -79,7 +79,7 @@ func (c *Compositor) DoScreenTransition(delayMS *uint16) error {
 		c.placeScreenTransition(output, transition, 1)
 		C.wlr_scene_node_set_enabled(&transition.tree.node, true)
 	}
-	c.scheduleScreenTransitionTick()
+	c.scheduleAnimationTick()
 	return nil
 }
 
@@ -103,39 +103,18 @@ func (c *Compositor) finishScreenTransition(output unsafe.Pointer) {
 	}
 }
 func (c *Compositor) clearScreenTransitions() {
-	c.screenTransitionGeneration++
-	if c.screenTransitionTimer != nil {
-		c.screenTransitionTimer.Stop()
-		c.screenTransitionTimer = nil
-	}
 	for output := range c.screenTransitions {
 		c.finishScreenTransition(output)
 	}
 }
-func (c *Compositor) scheduleScreenTransitionTick() {
-	if len(c.screenTransitions) == 0 || c.screenTransitionTimer != nil {
-		return
+func (c *Compositor) tickScreenTransitions(now time.Time) {
+	for output, transition := range c.screenTransitions {
+		if opacity := screenTransitionOpacity(now, transition.start); opacity > 0 {
+			c.placeScreenTransition(output, transition, opacity)
+		} else {
+			c.finishScreenTransition(output)
+		}
 	}
-	generation := c.screenTransitionGeneration
-	c.screenTransitionTimer = time.AfterFunc(animationFrame, func() {
-		_ = c.Post(func() {
-			if generation != c.screenTransitionGeneration {
-				return
-			}
-			c.screenTransitionTimer = nil
-			now := time.Now()
-			for output, transition := range c.screenTransitions {
-				opacity := screenTransitionOpacity(now, transition.start)
-				if opacity <= 0 {
-					c.finishScreenTransition(output)
-				} else {
-					c.placeScreenTransition(output, transition, opacity)
-				}
-			}
-			c.damageCaptureSources()
-			c.scheduleScreenTransitionTick()
-		})
-	})
 }
 func (c *Compositor) selectScreenTransitionTarget(target config.CaptureTarget) func() {
 	for _, transition := range c.screenTransitions {

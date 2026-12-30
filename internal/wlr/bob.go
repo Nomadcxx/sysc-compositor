@@ -66,5 +66,4 @@ func (c *Compositor) syncBobbing(now time.Time) {
 		}
 		layer.setLayerBob(bob)
 	}
-	c.scheduleAnimationTick()
 }
