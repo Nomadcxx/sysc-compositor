@@ -234,6 +234,11 @@ func observeTearingCommitsForTest(output unsafe.Pointer, notify func(tore bool))
 	})
 }
 
+// outputFramesForTest is how many commits an output has had.
+func outputFramesForTest(output unsafe.Pointer) uint32 {
+	return uint32((*C.struct_wlr_output)(output).commit_seq)
+}
+
 func observeGammaCommitsForTest(output unsafe.Pointer, notify func([3]float64, bool)) *Listener {
 	out := (*C.struct_wlr_output)(output)
 	return AddListener(unsafe.Pointer(&out.events.commit), func(data unsafe.Pointer) {

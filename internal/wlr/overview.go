@@ -368,6 +368,7 @@ func (c *Compositor) sendOverviewFrameDone(output string) {
 		return
 	}
 	C.sysc_overview_send_frame_done(&sources[0], C.size_t(len(sources)))
+	c.clearCopiedBarriers(output)
 }
 
 type overviewSurfaceListeners struct {

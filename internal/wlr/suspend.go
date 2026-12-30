@@ -107,6 +107,7 @@ func (c *Compositor) startOffscreenTimer() {
 				if now.Sub(view.offscreenFrame) >= time.Duration(float64(time.Second)/fps)-time.Millisecond {
 					view.offscreenFrame = now
 					sceneFXSendFallbackFrameDone(unsafe.Pointer(&view.tree.node))
+					c.clearWindowBarriers(view)
 				}
 			}
 			c.startOffscreenTimer()
