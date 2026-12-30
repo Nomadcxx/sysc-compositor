@@ -27,6 +27,7 @@ type Server struct {
 	snapshots, snapshotNS, outputFrames, sceneCommits atomic.Uint64
 	sceneWorkNS, presented, discarded, zeroCopy       atomic.Uint64
 	blurCacheRebuilds                                 atomic.Uint64
+	timedFrames, missedRefreshes, drawToShowNS        atomic.Uint64
 	inputDelay                                        [inputKinds]inputDelay
 }
 
@@ -198,6 +199,16 @@ func OutputPresent(presented bool, flags uint32) {
 	}
 }
 
+// FrameShown counts the frames whose refresh was predictable, the refreshes
+// they were late by, and the time from the start of drawing to the screen.
+func FrameShown(missed int, took time.Duration) {
+	if s := active.Load(); s != nil {
+		s.timedFrames.Add(1)
+		s.missedRefreshes.Add(uint64(missed))
+		s.drawToShowNS.Add(uint64(took))
+	}
+}
+
 func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
 	names := []string{"/gc/cycles/total:gc-cycles", "/gc/heap/live:bytes", "/gc/heap/allocs:bytes", "/gc/pauses:seconds", "/sched/latencies:seconds", "/memory/classes/heap/objects:bytes"}
 	samples := make([]metrics.Sample, len(names))
@@ -233,5 +244,5 @@ func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
 		delays[name] = s.inputDelay[kind].snapshot()
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"input_delay": delays, "snapshots": s.snapshots.Load(), "snapshot_ns": s.snapshotNS.Load(), "output_frames": s.outputFrames.Load(), "scene_commits": s.sceneCommits.Load(), "scene_work_ns": s.sceneWorkNS.Load(), "blur_cache_rebuilds": s.blurCacheRebuilds.Load(), "presented": s.presented.Load(), "discarded": s.discarded.Load(), "zero_copy_presents": s.zeroCopy.Load(), "runtime": values})
+	_ = json.NewEncoder(w).Encode(map[string]any{"input_delay": delays, "snapshots": s.snapshots.Load(), "snapshot_ns": s.snapshotNS.Load(), "output_frames": s.outputFrames.Load(), "scene_commits": s.sceneCommits.Load(), "scene_work_ns": s.sceneWorkNS.Load(), "blur_cache_rebuilds": s.blurCacheRebuilds.Load(), "presented": s.presented.Load(), "discarded": s.discarded.Load(), "zero_copy_presents": s.zeroCopy.Load(), "timed_frames": s.timedFrames.Load(), "missed_refreshes": s.missedRefreshes.Load(), "draw_to_show_ns": s.drawToShowNS.Load(), "runtime": values})
 }

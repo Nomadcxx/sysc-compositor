@@ -38,6 +38,8 @@ func TestBenchmarkDiagnostics(t *testing.T) {
 	RecordBlurCacheRebuild()
 	OutputPresent(true, 0x9)
 	OutputPresent(false, 0)
+	FrameShown(0, 4*time.Millisecond)
+	FrameShown(2, 20*time.Millisecond)
 	var now unix.Timespec
 	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &now); err != nil {
 		t.Fatal(err)
@@ -65,6 +67,9 @@ func TestBenchmarkDiagnostics(t *testing.T) {
 		Presented         uint64         `json:"presented"`
 		Discarded         uint64         `json:"discarded"`
 		ZeroCopy          uint64         `json:"zero_copy_presents"`
+		TimedFrames       uint64         `json:"timed_frames"`
+		MissedRefreshes   uint64         `json:"missed_refreshes"`
+		DrawToShowNS      uint64         `json:"draw_to_show_ns"`
 		Runtime           map[string]any `json:"runtime"`
 		InputDelay        map[string]struct {
 			Count  uint64   `json:"count"`
@@ -84,6 +89,9 @@ func TestBenchmarkDiagnostics(t *testing.T) {
 	}
 	if got.SceneWorkNS != 2e6 || got.BlurCacheRebuilds != 1 || got.Presented != 1 || got.Discarded != 1 || got.ZeroCopy != 1 {
 		t.Fatalf("presentation counters: %+v", got)
+	}
+	if got.TimedFrames != 2 || got.MissedRefreshes != 2 || got.DrawToShowNS != 24e6 {
+		t.Fatalf("shown frames: %+v", got)
 	}
 	motion, key := got.InputDelay["motion"], got.InputDelay["key"]
 	if motion.Count != 2 || motion.MaxMS < 30 || motion.MaxMS > 40 || motion.Slow != 1 || len(motion.Counts) != len(motion.Bounds)+1 {

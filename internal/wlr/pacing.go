@@ -70,6 +70,8 @@ import (
 	"slices"
 	"time"
 	"unsafe"
+
+	"github.com/Nomadcxx/sysc-compositor/internal/perf"
 )
 
 // fifo-v1 and commit-timing-v1 let a client queue frames: each shows for at
@@ -107,11 +109,12 @@ type pacing struct {
 	timer    C.int
 	source   *C.struct_wl_event_source
 	shown    map[unsafe.Pointer]time.Duration // when each output last showed a frame
+	drawn    map[unsafe.Pointer]drawnFrame    // what each output has yet to show
 }
 
 func (c *Compositor) createPacing() error {
 	c.pacing = pacing{surfaces: map[unsafe.Pointer]*pacedSurface{}, shown: map[unsafe.Pointer]time.Duration{},
-		timer: C.sysc_pacing_timer_open()}
+		drawn: map[unsafe.Pointer]drawnFrame{}, timer: C.sysc_pacing_timer_open()}
 	if c.pacing.timer < 0 {
 		return errors.New("the frame timer could not be created")
 	}
@@ -257,8 +260,22 @@ func (c *Compositor) screenClock(pointer unsafe.Pointer) screenClock {
 }
 
 func (c *Compositor) framePresented(output, event unsafe.Pointer) {
-	if bool((*C.struct_wlr_output_event_present)(event).presented) {
-		c.pacing.shown[output] = time.Duration(C.sysc_pacing_presented(event))
+	present := (*C.struct_wlr_output_event_present)(event)
+	if !bool(present.presented) {
+		return
+	}
+	shown := time.Duration(C.sysc_pacing_presented(event))
+	c.pacing.shown[output] = shown
+	frame, drawn := c.pacing.drawn[output]
+	if !drawn || frame.seq != uint32(present.commit_seq) {
+		return
+	}
+	delete(c.pacing.drawn, output)
+	if missed, timed := frame.missed(shown); timed {
+		perf.FrameShown(missed, shown-frame.started)
+		if c.frameTimed != nil {
+			c.frameTimed(missed, shown-frame.started)
+		}
 	}
 }
 

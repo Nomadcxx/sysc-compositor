@@ -444,6 +444,8 @@ type Compositor struct {
 	// mapped and hit-testable. It is the hook tests use to act once a client
 	// is on screen.
 	viewMapped func(*toplevelView)
+	// frameTimed, when set, learns how each frame showed. It exists for tests.
+	frameTimed func(missed int, took time.Duration)
 
 	// post carries work from other goroutines onto the compositor thread.
 	post postQueue
