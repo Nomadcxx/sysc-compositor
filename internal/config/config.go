@@ -2255,6 +2255,23 @@ func parseBinds(nodes []*document.Node) (bindSection, error) {
 					delay := uint16(value)
 					action.DelayMS = &delay
 				}
+			case bind.ActionCreateVirtualOutput:
+				for key, property := range actionNode.Properties {
+					var refresh float64
+					switch value := property.Value.(type) {
+					case int64:
+						refresh = float64(value)
+					case float64:
+						refresh = value
+					}
+					if key != "refresh" || refresh == 0 {
+						return bindSection{}, fmt.Errorf("bind %q action %s: only `refresh`, in Hz, is a property", nodeName(node), name)
+					}
+					action.VirtualOutput.Refresh = refresh
+				}
+				if err := action.VirtualOutput.Validate(); err != nil {
+					return bindSection{}, fmt.Errorf("bind %q action %s: %w", nodeName(node), name, err)
+				}
 			case bind.ActionQuit:
 				for key, property := range actionNode.Properties {
 					value, ok := property.Value.(bool)

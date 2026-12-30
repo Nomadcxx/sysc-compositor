@@ -59,6 +59,7 @@ type niriHandler struct {
 	pickWindow       func(context.Context) (*ipc.Window, error)
 	pickColor        func(context.Context) ([3]float64, error)
 	screenTransition func(*uint16) error
+	virtualOutput    func(ipc.Action) error
 	// quit runs Niri's Quit after the reply is written: the exit dialog
 	// asks first unless skipConfirmation is set.
 	quit            func(skipConfirmation bool)
@@ -455,6 +456,14 @@ func (h niriHandler) action(a ipc.Action) (ipc.Reply, func()) {
 			return ipc.Unimplemented(a.Name), nil
 		}
 		if err := h.screenTransition(a.DelayMS); err != nil {
+			return ipc.Reply{Err: err.Error()}, nil
+		}
+		return ipc.Reply{Ok: ipc.Handled}, nil
+	case "CreateVirtualOutput", "RemoveVirtualOutput":
+		if h.virtualOutput == nil {
+			return ipc.Unimplemented(a.Name), nil
+		}
+		if err := h.virtualOutput(a); err != nil {
 			return ipc.Reply{Err: err.Error()}, nil
 		}
 		return ipc.Reply{Ok: ipc.Handled}, nil

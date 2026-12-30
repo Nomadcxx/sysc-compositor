@@ -59,7 +59,9 @@ type Action struct {
 	Relative bool
 	// Scratchpad names the scratchpad of its two actions; empty is the unnamed one.
 	Scratchpad string
-	Focus      bool
+	// VirtualOutput is create-virtual-output's and remove-virtual-output's.
+	VirtualOutput VirtualOutput
+	Focus         bool
 	// WriteToDisk and ShowPointer are the screenshot actions' properties;
 	// as in Niri, write-to-disk defaults to true, and show-pointer to true
 	// for screenshot-screen and false for screenshot-window.
@@ -175,6 +177,8 @@ const (
 	ActionSetMasterCount                 = "set-master-count"
 	ActionToggleWindowPinned             = "toggle-window-pinned"
 	ActionToggleScratchpad               = "toggle-scratchpad"
+	ActionCreateVirtualOutput            = "create-virtual-output"
+	ActionRemoveVirtualOutput            = "remove-virtual-output"
 	ActionSetWorkspaceName               = "set-workspace-name"
 	ActionUnsetWorkspaceName             = "unset-workspace-name"
 	ActionMoveWindowToWorkspace          = "move-window-to-workspace"
@@ -477,6 +481,16 @@ func ParseAction(name string, args []string) (Action, bool, error) {
 			return Action{}, true, fmt.Errorf("%s: %w", name, err)
 		}
 		return action, true, nil
+	case ActionCreateVirtualOutput, ActionRemoveVirtualOutput:
+		parse := ParseVirtualOutput
+		if name == ActionRemoveVirtualOutput {
+			parse = ParseVirtualOutputName
+		}
+		var err error
+		if action.VirtualOutput, err = parse(args); err != nil {
+			return Action{}, true, fmt.Errorf("%s: %w", name, err)
+		}
+		return action, true, nil
 	case ActionSwitchMode:
 		if len(args) != 1 || args[0] == "" {
 			return Action{}, true, fmt.Errorf("%s takes one mode name", name)
@@ -638,6 +652,7 @@ func IsSupportedAction(name string) bool {
 		ActionScreenshotScreen, ActionScreenshotWindow, ActionScreenshot, ActionQuit, ActionShowHotkeyOverlay,
 		ActionSetDynamicCastWindow, ActionSetDynamicCastMonitor, ActionClearDynamicCastTarget,
 		ActionSetWorkspaceName, ActionUnsetWorkspaceName, ActionSwitchMode, ActionSetWorkspaceLayout, ActionSetMasterCount, ActionMoveWindowToScratchpad, ActionToggleScratchpad,
+		ActionCreateVirtualOutput, ActionRemoveVirtualOutput,
 		ActionMoveWindowToWorkspace, ActionMoveWindowToWorkspaceDown, ActionMoveWindowToWorkspaceUp,
 		ActionMoveColumnToWorkspace, ActionMoveColumnToWorkspaceDown, ActionMoveColumnToWorkspaceUp,
 		ActionMoveWindowToNewWorkspaceBelow, ActionMoveWindowToNewWorkspaceAbove, ActionMoveColumnToNewWorkspaceBelow, ActionMoveColumnToNewWorkspaceAbove,
