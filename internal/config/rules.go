@@ -181,6 +181,9 @@ type WindowRule struct {
 	// scroll-factor; nil means one.
 	ScrollFactor        *float64
 	VariableRefreshRate *bool
+	// AllowTearing overrides the window's own request on an output that
+	// allows tearing.
+	AllowTearing *bool
 	// OffscreenFPS keeps a window drawing at about this rate while it is
 	// hidden, Niri's offscreen-fps.
 	OffscreenFPS *float64
@@ -223,6 +226,9 @@ type WindowRuleResult struct {
 	// scroll-factor; nil means one.
 	ScrollFactor        *float64
 	VariableRefreshRate *bool
+	// AllowTearing overrides the window's own request on an output that
+	// allows tearing.
+	AllowTearing *bool
 	// OffscreenFPS keeps a window drawing at about this rate while it is
 	// hidden, Niri's offscreen-fps.
 	OffscreenFPS *float64
@@ -360,6 +366,7 @@ func ResolveWindowRules(rules []WindowRule, appID, title string, state WindowSta
 		applyRuleValue(&result.DefaultFloatingPosition, rule.DefaultFloatingPosition)
 		applyRuleValue(&result.ScrollFactor, rule.ScrollFactor)
 		applyRuleValue(&result.VariableRefreshRate, rule.VariableRefreshRate)
+		applyRuleValue(&result.AllowTearing, rule.AllowTearing)
 		applyRuleValue(&result.OffscreenFPS, rule.OffscreenFPS)
 		result.Decorations = result.Decorations.merge(rule.Decorations)
 		result.BackgroundEffect = result.BackgroundEffect.merge(rule.BackgroundEffect)
@@ -850,7 +857,7 @@ func (c *Config) windowRule(node *document.Node) error {
 			if err == nil {
 				rule.Opacity = &value
 			}
-		case "clip-to-geometry", "draw-border-with-background", "tiled-state", "baba-is-float", "variable-refresh-rate":
+		case "clip-to-geometry", "draw-border-with-background", "tiled-state", "baba-is-float", "variable-refresh-rate", "allow-tearing":
 			var value bool
 			value, err = boolArg(child)
 			if err == nil {
@@ -863,6 +870,8 @@ func (c *Config) windowRule(node *document.Node) error {
 					rule.TiledState = &value
 				case "variable-refresh-rate":
 					rule.VariableRefreshRate = &value
+				case "allow-tearing":
+					rule.AllowTearing = &value
 				default:
 					rule.BabaIsFloat = &value
 				}

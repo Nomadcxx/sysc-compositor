@@ -224,9 +224,10 @@ type Compositor struct {
 	socketName         string
 	listeners          map[*Listener]struct{}
 	// tearingControl records each surface's presentation hint. Frames stay
-	// vsynced whatever the hint: Niri never tears, and Mango and Hyprland
-	// tear only after a config opt-in that Niri's KDL has no node for.
+	// vsynced whatever the hint unless the output allows tearing: Niri never
+	// tears, and Mango and Hyprland only after a config opt-in.
 	tearingControl *C.struct_wlr_tearing_control_manager_v1
+	tearing        map[unsafe.Pointer]*tearing
 	contentTypes   *C.struct_wlr_content_type_manager_v1
 	tabletManager  *C.struct_wlr_tablet_manager_v2
 	tablets        map[unsafe.Pointer]*tablet

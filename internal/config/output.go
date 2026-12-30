@@ -26,7 +26,11 @@ type OutputConfig struct {
 	// VRR nil keeps variable refresh rate off.
 	VRR *VRR
 	// HDR has no counterpart in Niri.
-	HDR            HDRConfig
+	HDR HDRConfig
+	// AllowTearing lets a fullscreen window that asks for it, or that a
+	// window rule picks, reach the screen without waiting for the next
+	// refresh. It has no counterpart in Niri.
+	AllowTearing   bool
 	FocusAtStartup bool
 	BackdropColor  *Color
 	HotCorners     *HotCorners
@@ -226,14 +230,17 @@ func (c *Config) output(n *document.Node) error {
 	for _, child := range n.Children {
 		name := nodeName(child)
 		switch name {
-		case "off", "focus-at-startup":
+		case "off", "focus-at-startup", "allow-tearing":
 			on, err := flagArg(child)
 			if err != nil {
 				return fmt.Errorf("%s: %w", name, err)
 			}
-			if name == "off" {
+			switch name {
+			case "off":
 				output.Off = on
-			} else {
+			case "allow-tearing":
+				output.AllowTearing = on
+			default:
 				output.FocusAtStartup = on
 			}
 		case "scale":

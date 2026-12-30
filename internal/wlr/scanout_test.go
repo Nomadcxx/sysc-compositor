@@ -14,7 +14,7 @@ import (
 // TestScanoutLogWaitsForASettledState: a state is reported once it has held for
 // half a second, and only while a fullscreen window is shown or has just gone.
 func TestScanoutLogWaitsForASettledState(t *testing.T) {
-	var log scanoutLog
+	log := scanoutLog{what: "direct scanout"}
 	start := time.Unix(0, 0)
 	for _, step := range []struct {
 		ms             int

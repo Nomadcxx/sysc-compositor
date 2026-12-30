@@ -202,8 +202,10 @@ static void sysc_debug_opaque_buffer(struct wlr_scene_buffer *buffer, int x, int
 	pixman_region32_fini(&opaque);
 	pixman_region32_fini(&visible);
 }
+enum sysc_tearing { SYSC_TEARING_UNTRIED, SYSC_TEARING_ACCEPTED, SYSC_TEARING_REFUSED };
 static bool sysc_debug_repaint(struct wlr_scene_output *so, struct wlr_output_layer *overlay,
-		bool overlays, bool tint, bool opaque, bool finish, bool restrict_format) {
+		bool overlays, bool tint, bool opaque, bool finish, bool restrict_format,
+		bool tear, enum sysc_tearing *tearing) {
 	if (!wlr_scene_output_needs_frame(so)) {
 		return true;
 	}
@@ -258,7 +260,16 @@ static bool sysc_debug_repaint(struct wlr_scene_output *so, struct wlr_output_la
 			return false;
 		}
 	}
-	ok = wlr_output_commit_state(so->output, &state);
+	if (tear && (state.committed & WLR_OUTPUT_STATE_BUFFER)) {
+		state.tearing_page_flip = true;
+		ok = wlr_output_test_state(so->output, &state) &&
+			wlr_output_commit_state(so->output, &state);
+		*tearing = ok ? SYSC_TEARING_ACCEPTED : SYSC_TEARING_REFUSED;
+		state.tearing_page_flip = false;
+	}
+	if (*tearing != SYSC_TEARING_ACCEPTED) {
+		ok = wlr_output_commit_state(so->output, &state);
+	}
 	wlr_output_state_finish(&state);
 	return ok;
 }
@@ -459,7 +470,12 @@ func (c *Compositor) repaintOutput(pointer unsafe.Pointer, scene *C.struct_wlr_s
 	if !rebuilding && c.debugConfig.SkipCursorOnlyUpdatesDuringVRR && output.adaptive_sync_status == C.WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED && state.content == c.debugRuntime.content {
 		return true
 	}
-	ok = bool(C.sysc_debug_repaint(scene, state.overlay, C.bool(c.debugConfig.EnableOverlayPlanes), C.bool(c.debugRuntime.tint), C.bool(c.debugRuntime.opaque), C.bool(c.debugConfig.WaitForFrameCompletionBeforeQueueing), C.bool(c.debugConfig.RestrictPrimaryScanoutToMatchingFormat)))
+	var answer C.enum_sysc_tearing
+	ok = bool(C.sysc_debug_repaint(scene, state.overlay, C.bool(c.debugConfig.EnableOverlayPlanes), C.bool(c.debugRuntime.tint), C.bool(c.debugRuntime.opaque), C.bool(c.debugConfig.WaitForFrameCompletionBeforeQueueing), C.bool(c.debugConfig.RestrictPrimaryScanoutToMatchingFormat),
+		C.bool(c.wantTearing(pointer)), &answer))
+	if answer != C.SYSC_TEARING_UNTRIED {
+		c.tearingAnswered(pointer, answer == C.SYSC_TEARING_ACCEPTED)
+	}
 	if ok {
 		state.content = c.debugRuntime.content
 	}
