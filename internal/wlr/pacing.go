@@ -307,42 +307,49 @@ func (c *Compositor) releaseCommitsDue(output unsafe.Pointer) {
 	c.setPacingTimer()
 }
 
-// clearBarriers lets the next frame through on the surfaces that drawn picks.
-func (c *Compositor) clearBarriers(drawn func(*pacedSurface) bool) {
-	var clear []*pacedSurface
+// advanceQueues lets frames through, one or all, on the surfaces that pick
+// chooses among those with a barrier.
+func (c *Compositor) advanceQueues(advance func(*frameQueue), pick func(*pacedSurface) bool) {
+	var picked []*pacedSurface
 	for _, paced := range c.pacing.surfaces {
-		if paced.queue.barrier && drawn(paced) {
-			clear = append(clear, paced)
+		if paced.queue.barrier && pick(paced) {
+			picked = append(picked, paced)
 		}
 	}
-	for _, paced := range clear {
+	for _, paced := range picked {
 		// Applying a commit for one can destroy another.
 		if paced.surface != nil {
-			paced.queue.drawn()
+			advance(&paced.queue)
 		}
 	}
 }
 
 // clearDrawnBarriers runs after an output draws.
 func (c *Compositor) clearDrawnBarriers(output unsafe.Pointer) {
-	c.clearBarriers(func(paced *pacedSurface) bool {
+	c.advanceQueues((*frameQueue).drawn, func(paced *pacedSurface) bool {
 		return unsafe.Pointer(C.sysc_pacing_output(paced.surface)) == output
 	})
 }
 
-// clearHiddenBarriers runs with the timer that answers the frame callbacks of
-// surfaces no output shows, so queued frames move on at the same rate there.
-func (c *Compositor) clearHiddenBarriers() {
+// skipHiddenFrames runs with the timer that answers the frame callbacks of
+// surfaces no output shows. Nobody misses the frames queued there, and one at a
+// time would hold up a client with a few of them for seconds. A window with
+// offscreen-fps keeps to its own rate.
+func (c *Compositor) skipHiddenFrames() {
 	now := time.Now()
-	c.clearBarriers(func(paced *pacedSurface) bool {
-		return C.sysc_pacing_output(paced.surface) == nil || now.Sub(paced.queue.since) > frameFallbackInterval/2
+	c.advanceQueues((*frameQueue).skip, func(paced *pacedSurface) bool {
+		if C.sysc_pacing_output(paced.surface) != nil {
+			return now.Sub(paced.queue.since) > frameFallbackInterval/2
+		}
+		view := c.viewForSurface(paced.surface)
+		return view == nil || offscreenFPS(view) <= 0
 	})
 }
 
 // clearWindowBarriers runs where the frame callbacks of one hidden window are
 // answered.
 func (c *Compositor) clearWindowBarriers(view *toplevelView) {
-	c.clearBarriers(func(paced *pacedSurface) bool {
+	c.advanceQueues((*frameQueue).drawn, func(paced *pacedSurface) bool {
 		return C.sysc_pacing_output(paced.surface) == nil && c.viewForSurface(paced.surface) == view
 	})
 }
@@ -350,7 +357,7 @@ func (c *Compositor) clearWindowBarriers(view *toplevelView) {
 // clearCopiedBarriers does so for the windows and layer surfaces the overview or
 // a workspace switch draws copies of on output.
 func (c *Compositor) clearCopiedBarriers(output string) {
-	c.clearBarriers(func(paced *pacedSurface) bool {
+	c.advanceQueues((*frameQueue).drawn, func(paced *pacedSurface) bool {
 		root := shellSurface(paced.surface)
 		return C.sysc_pacing_output(paced.surface) == nil && slices.ContainsFunc(c.overviewProjections, func(p overviewProjection) bool {
 			return p.Output == output && (p.view != nil && p.view.toplevel.base.surface == root ||

@@ -56,6 +56,13 @@ func (q *frameQueue) drawn() {
 	q.next()
 }
 
+// skip lets everything through that only waits for frames to be drawn.
+func (q *frameQueue) skip() {
+	for q.barrier {
+		q.drawn()
+	}
+}
+
 // next releases held commits up to the first that sets the barrier again.
 // Releasing one may apply it at once, which comes back here through applied.
 func (q *frameQueue) next() {

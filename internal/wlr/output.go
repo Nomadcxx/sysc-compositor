@@ -801,7 +801,7 @@ func (c *Compositor) scheduleFrameFallback() {
 	c.frameFallbackTimer = time.AfterFunc(frameFallbackInterval, func() {
 		_ = c.Post(func() {
 			sceneFXSendFallbackFrameDone(unsafe.Pointer(c.scene))
-			c.clearHiddenBarriers()
+			c.skipHiddenFrames()
 			c.suspendHiddenWindows()
 			c.startOffscreenTimer()
 			c.scheduleFrameFallback()

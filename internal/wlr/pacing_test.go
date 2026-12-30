@@ -121,13 +121,15 @@ func TestFifoDrawsEveryFrame(t *testing.T) {
 	})
 }
 
-// TestFifoMovesOnWhileHidden: slowly, like the frame callbacks of a hidden
-// window, and at full speed again once it shows.
+// TestFifoMovesOnWhileHidden: about once a second a hidden window's queue is
+// let through, all of it, so the client is never held for longer. With
+// offscreen-fps its frames keep to that rate, and it is back at full speed as
+// soon as it shows.
 func TestFifoMovesOnWhileHidden(t *testing.T) {
-	runPacedClient(t, func(c *Compositor, _ *toplevelView, _ *testclient.ToplevelClient, pacing *testclient.Pacing,
+	runPacedClient(t, func(c *Compositor, view *toplevelView, _ *testclient.ToplevelClient, pacing *testclient.Pacing,
 		_ unsafe.Pointer, take func(int, time.Duration) []appliedCommit) {
-		frame := testclient.Frame{Set: true, Wait: true, Draw: true}
 		workspace := func(move func() bool) {
+			t.Helper()
 			onCompositor(t, c, func() {
 				if !move() {
 					t.Error("the workspace did not change")
@@ -135,22 +137,39 @@ func TestFifoMovesOnWhileHidden(t *testing.T) {
 				c.applyWorkspaceModel()
 			})
 		}
+		// round queues count frames and returns how long they took.
+		round := func(stage string, count int, limit time.Duration) time.Duration {
+			t.Helper()
+			start := pacingNow()
+			var frames []testclient.Frame
+			for range count {
+				frames = append(frames, testclient.Frame{Set: true, Wait: true, Draw: true})
+			}
+			if err := pacing.Queue(frames...); err != nil {
+				t.Error(err)
+			}
+			got := take(count, limit)
+			if len(got) != count {
+				t.Errorf("%s: %d of %d frames applied in %v", stage, len(got), count, limit)
+				return limit
+			}
+			return got[count-1].at - start
+		}
 		workspace(c.model.FocusWorkspaceDown)
-		if err := pacing.Queue(frame, frame, frame, frame, frame, frame); err != nil {
-			t.Error(err)
+		round("hidden", 4, 1300*time.Millisecond)
+		if spent := round("hidden", 4, 1300*time.Millisecond); spent < 700*time.Millisecond {
+			t.Errorf("hidden: a second queue was through after %v, want about a second", spent)
 		}
-		got := take(3, 4*time.Second)
-		if len(got) != 3 {
-			t.Errorf("hidden: %d of 3 frames applied in four seconds", len(got))
-			return
+		fps := 10.0
+		onCompositor(t, c, func() { view.appearance.OffscreenFPS = &fps })
+		round("offscreen-fps", 2, 1300*time.Millisecond) // the second waits for its timer to start
+		if spent := round("offscreen-fps", 10, 1500*time.Millisecond); spent < 700*time.Millisecond {
+			t.Errorf("offscreen-fps 10: ten frames in %v", spent)
 		}
-		if spent := got[2].at - got[1].at; spent < 500*time.Millisecond {
-			t.Errorf("hidden: a frame after %v, want about a second", spent)
-		}
+		onCompositor(t, c, func() { view.appearance.OffscreenFPS = nil })
+		round("hidden", 1, 1300*time.Millisecond)
 		workspace(c.model.FocusWorkspaceUp)
-		if got := take(3, 500*time.Millisecond); len(got) != 3 {
-			t.Errorf("shown again: %d of the last 3 frames applied in half a second", len(got))
-		}
+		round("shown again", 10, 500*time.Millisecond)
 	})
 }
 

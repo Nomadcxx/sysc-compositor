@@ -115,6 +115,22 @@ func TestFrameQueue(t *testing.T) {
 		s.queue.drawn()
 		expect(t, s, "drawn", 1, 2, 3)
 	})
+	t.Run("skipped while nobody sees them", func(t *testing.T) {
+		s := newFakeSurface()
+		s.commit(true, true, false)
+		s.commit(true, true, false)
+		s.commit(false, true, false)
+		timed := s.commit(true, true, true)
+		s.commit(true, true, false)
+		s.queue.skip()
+		expect(t, s, "up to the one that waits for its time", 1, 2, 3)
+		s.unlock(timed)
+		expect(t, s, "its time came", 1, 2, 3, 4)
+		s.queue.skip()
+		expect(t, s, "skipped", 1, 2, 3, 4, 5)
+		s.commit(true, true, false)
+		expect(t, s, "the next waits for nothing", 1, 2, 3, 4, 5, 6)
+	})
 	t.Run("not mapped", func(t *testing.T) {
 		var q frameQueue
 		q.release = func(uint32) {}
