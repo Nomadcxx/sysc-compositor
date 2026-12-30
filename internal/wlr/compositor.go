@@ -445,7 +445,7 @@ type Compositor struct {
 	// is on screen.
 	viewMapped func(*toplevelView)
 	// frameTimed, when set, learns how each frame showed. It exists for tests.
-	frameTimed func(missed int, took time.Duration)
+	frameTimed func(frame drawnFrame, missed int, took time.Duration)
 
 	// post carries work from other goroutines onto the compositor thread.
 	post postQueue
@@ -1183,6 +1183,9 @@ func (c *Compositor) Destroy() {
 	c.finishCaptureProtocol()
 	// wlroots frees the handles with the display.
 	c.extWorkspaces = nil
+	for output := range c.pacing.late {
+		c.stopLateDrawing(output)
+	}
 	c.destroyBackend()
 	if c.session != nil {
 		C.wlr_session_destroy(c.session)

@@ -38,7 +38,7 @@ func TestShownFramesAreTimed(t *testing.T) {
 	c := newNested(t)
 	const want = 10
 	var timed atomic.Int32
-	c.frameTimed = func(_ int, took time.Duration) {
+	c.frameTimed = func(_ drawnFrame, _ int, took time.Duration) {
 		if took < 0 || took > time.Second {
 			t.Errorf("a frame took %v to show", took)
 		}

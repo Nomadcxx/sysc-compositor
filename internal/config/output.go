@@ -30,7 +30,10 @@ type OutputConfig struct {
 	// AllowTearing lets a fullscreen window that asks for it, or that a
 	// window rule picks, reach the screen without waiting for the next
 	// refresh. It has no counterpart in Niri.
-	AllowTearing   bool
+	AllowTearing bool
+	// LateDrawing starts each frame as close to the output's refresh as its
+	// drawing time allows, for newer content. It has no counterpart in Niri.
+	LateDrawing    bool
 	FocusAtStartup bool
 	BackdropColor  *Color
 	HotCorners     *HotCorners
@@ -230,7 +233,7 @@ func (c *Config) output(n *document.Node) error {
 	for _, child := range n.Children {
 		name := nodeName(child)
 		switch name {
-		case "off", "focus-at-startup", "allow-tearing":
+		case "off", "focus-at-startup", "allow-tearing", "late-drawing":
 			on, err := flagArg(child)
 			if err != nil {
 				return fmt.Errorf("%s: %w", name, err)
@@ -240,6 +243,8 @@ func (c *Config) output(n *document.Node) error {
 				output.Off = on
 			case "allow-tearing":
 				output.AllowTearing = on
+			case "late-drawing":
+				output.LateDrawing = on
 			default:
 				output.FocusAtStartup = on
 			}
