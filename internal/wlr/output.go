@@ -682,7 +682,7 @@ func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
 		c.drop(destroy)
 		c.updateInjectedInputGate()
 		c.refreshState()
-		if bool(C.wlr_backend_is_wl(output.backend)) && len(c.sceneOutputs) == 0 {
+		if bool(C.wlr_backend_is_wl(output.backend)) && !c.hasRealOutput() {
 			c.Terminate()
 		}
 	})

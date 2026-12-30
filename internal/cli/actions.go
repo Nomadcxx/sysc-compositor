@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Nomadcxx/sysc-compositor/internal/bind"
 	"github.com/Nomadcxx/sysc-compositor/internal/ipc"
 	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 )
@@ -84,6 +85,11 @@ func parseAction(args []string) (ipc.Action, error) {
 	case "SetWorkspaceLayout":
 		minArgs, maxArgs = 1, len(args)
 	case "SetMasterCount":
+		minArgs, maxArgs = 1, 1
+	case "CreateVirtualOutput":
+		allowed = "refresh"
+		minArgs, maxArgs = 3, 3
+	case "RemoveVirtualOutput":
 		minArgs, maxArgs = 1, 1
 	case "MoveWindowToScratchpad":
 		allowed = "id"
@@ -260,6 +266,20 @@ func parseAction(args []string) (ipc.Action, error) {
 		a.Layouts = positional
 	case "SetMasterCount":
 		a.Count, a.Relative, err = layout.ParseMasterCount(positional[0])
+	case "CreateVirtualOutput":
+		if a.VirtualOutput, err = bind.ParseVirtualOutput(positional); err != nil {
+			return a, err
+		}
+		if text, ok := options["refresh"]; ok {
+			if a.VirtualOutput.Refresh, err = strconv.ParseFloat(text, 64); err != nil {
+				return a, fmt.Errorf("invalid refresh rate %q", text)
+			}
+			err = a.VirtualOutput.Validate()
+		}
+		return a, err
+	case "RemoveVirtualOutput":
+		a.VirtualOutput, err = bind.ParseVirtualOutputName(positional)
+		return a, err
 	case "MoveWindowToScratchpad", "ToggleScratchpad":
 		if len(positional) > 0 {
 			a.Scratchpad = &positional[0]

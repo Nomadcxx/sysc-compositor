@@ -525,6 +525,9 @@ func (c *Compositor) applyOutputConfig(pointer unsafe.Pointer, testOnly, strict 
 	} else if section != nil {
 		modeline = section.Modeline
 	}
+	if target == nil && modeline == nil {
+		target = c.virtualOutputMode(pointer)
+	}
 	modes := outputModeChoices(pointer)
 	want := C.struct_sysc_output_config{mode_index: -1, transform: C.sysc_output_configured_transform(output, C.uint32_t(transform)), adaptive_sync: C.int(adaptiveSync)}
 	width, height := int(output.width), int(output.height)

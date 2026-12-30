@@ -100,6 +100,8 @@ var actionExamples = []struct {
 	{"SetWorkspaceLayout", []string{"set-workspace-layout", "scrolling", "master"}, `{"names":["scrolling","master"]}`},
 	{"SetMasterCount", []string{"set-master-count", "-1"}, `{"count":-1,"relative":true}`},
 	{"ToggleScratchpad", []string{"toggle-scratchpad"}, `{"name":null}`},
+	{"CreateVirtualOutput", []string{"create-virtual-output", "TV", "1920", "1080", "--refresh", "59.94"}, `{"name":"TV","width":1920,"height":1080,"refresh":59.94}`},
+	{"RemoveVirtualOutput", []string{"remove-virtual-output", "TV"}, `{"name":"TV"}`},
 	{"MoveWindowToNewWorkspaceBelow", []string{"move-window-to-new-workspace-below"}, `{"reference":null,"focus":true}`},
 	{"MoveWindowToNewWorkspaceAbove", []string{"move-window-to-new-workspace-above", "--focus", "false", "2"}, `{"reference":{"Index":2},"focus":false}`},
 	{"MoveColumnToNewWorkspaceBelow", []string{"move-column-to-new-workspace-below", "web"}, `{"reference":{"Name":"web"},"focus":true}`},
@@ -233,6 +235,8 @@ func TestActionCLIRejectsMalformedArguments(t *testing.T) {
 		{"set-window-width", "NaN%"}, {"set-column-width", "Inf%"}, {"set-window-height", "10%junk"},
 		{"move-floating-window", "--x", "NaN"}, {"move-floating-window", "--y", "Inf%"},
 		{"screenshot", "--write-to-disk", "false"}, {"screenshot-screen", "--show-pointer"},
+		{"create-virtual-output", "TV", "1920"}, {"create-virtual-output", "TV", "1920", "x"},
+		{"create-virtual-output", "TV", "1920", "1080", "--refresh=fast"}, {"create-virtual-output", "TV", "1920", "1080", "--refresh=0.1"}, {"remove-virtual-output"},
 		{"screenshot-window", "-p", "yes"}, {"do-screen-transition", "--delay-ms", "65536"},
 		{"do-screen-transition", "--delay-ms", "-1"}, {"quit", "--skip-confirmation=true", "--skip-confirmation"},
 	} {

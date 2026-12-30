@@ -292,6 +292,14 @@ func (s *Server) Run() error {
 			screenTransition: func(delay *uint16) error {
 				return (controlSeat{c: s.c, stopping: s.stopping}).call(func() error { return s.c.DoScreenTransition(delay) })
 			},
+			virtualOutput: func(action ipc.Action) error {
+				return (controlSeat{c: s.c, stopping: s.stopping}).call(func() error {
+					if action.Name == "RemoveVirtualOutput" {
+						return s.c.RemoveVirtualOutput(action.VirtualOutput.Name)
+					}
+					return s.c.CreateVirtualOutput(action.VirtualOutput)
+				})
+			},
 			pickWindow: s.ipcPickWindow,
 			pickColor:  s.ipcPickColor,
 			configureOutput: func(request ipc.OutputRequest) (string, error) {

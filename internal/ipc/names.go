@@ -19,7 +19,8 @@ var OutputActions = []string{
 var Actions = slices.Concat(NiriActions, LaterActions, OwnActions)
 
 // OwnActions are the actions niri does not have.
-var OwnActions = []string{"MoveWindowToScratchpad", "ToggleScratchpad", "ToggleWindowPinned", "SwitchMode", "SetWorkspaceLayout", "SetMasterCount"}
+var OwnActions = []string{"MoveWindowToScratchpad", "ToggleScratchpad", "ToggleWindowPinned", "SwitchMode", "SetWorkspaceLayout", "SetMasterCount",
+	"CreateVirtualOutput", "RemoveVirtualOutput"}
 
 // LaterActions are the actions niri added after 26.04, under its names.
 var LaterActions = []string{

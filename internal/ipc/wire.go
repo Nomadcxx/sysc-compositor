@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Nomadcxx/sysc-compositor/internal/bind"
 	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 	"math"
 	"slices"
@@ -303,17 +304,18 @@ type Action struct {
 	Output           string
 	Focus            *bool
 	X, Y             PositionChange
-	Size             *SizeChange // SetColumnWidth, SetWindowWidth, SetWindowHeight
-	WriteToDisk      bool        // ScreenshotScreen, ScreenshotWindow
-	ShowPointer      bool        // Screenshot, ScreenshotScreen, ScreenshotWindow
-	Path             *string     // ScreenshotScreen, ScreenshotWindow
-	CastOutput       *string     // SetDynamicCastMonitor: nil means focused output
-	Mode             string      // SwitchMode
-	Layouts          []string    // SetWorkspaceLayout
-	Count            int         // SetMasterCount
-	Relative         bool        // SetMasterCount: Count is a change
-	Scratchpad       *string     // MoveWindowToScratchpad, ToggleScratchpad: nil means the unnamed one
-	SessionID        uint64      // StopCast
+	Size             *SizeChange        // SetColumnWidth, SetWindowWidth, SetWindowHeight
+	WriteToDisk      bool               // ScreenshotScreen, ScreenshotWindow
+	ShowPointer      bool               // Screenshot, ScreenshotScreen, ScreenshotWindow
+	Path             *string            // ScreenshotScreen, ScreenshotWindow
+	CastOutput       *string            // SetDynamicCastMonitor: nil means focused output
+	Mode             string             // SwitchMode
+	Layouts          []string           // SetWorkspaceLayout
+	Count            int                // SetMasterCount
+	Relative         bool               // SetMasterCount: Count is a change
+	VirtualOutput    bind.VirtualOutput // CreateVirtualOutput; RemoveVirtualOutput uses the name
+	Scratchpad       *string            // MoveWindowToScratchpad, ToggleScratchpad: nil means the unnamed one
+	SessionID        uint64             // StopCast
 }
 
 // DecodeRequest decodes one request line.
@@ -848,6 +850,31 @@ func decodeAction(raw json.RawMessage) (Action, error) {
 			return Action{}, ErrParse
 		}
 		a.Count, a.Relative = *f.Count, f.Relative
+	case "CreateVirtualOutput":
+		var f struct {
+			Name    string   `json:"name"`
+			Width   int      `json:"width"`
+			Height  int      `json:"height"`
+			Refresh *float64 `json:"refresh"`
+		}
+		if err := strict(body, &f); err != nil {
+			return Action{}, ErrParse
+		}
+		a.VirtualOutput = bind.VirtualOutput{Name: f.Name, Width: f.Width, Height: f.Height}
+		if f.Refresh != nil {
+			a.VirtualOutput.Refresh = *f.Refresh
+		}
+		if a.VirtualOutput.Validate() != nil {
+			return Action{}, ErrParse
+		}
+	case "RemoveVirtualOutput":
+		var f struct {
+			Name string `json:"name"`
+		}
+		if err := strict(body, &f); err != nil || f.Name == "" {
+			return Action{}, ErrParse
+		}
+		a.VirtualOutput.Name = f.Name
 	case "SwitchMode":
 		var f struct {
 			Name *string `json:"name"`
@@ -1249,6 +1276,21 @@ func EncodeRequest(r Request) []byte {
 			Count    int  `json:"count"`
 			Relative bool `json:"relative"`
 		}{a.Count, a.Relative}
+	case "CreateVirtualOutput":
+		var refresh *float64
+		if a.VirtualOutput.Refresh != 0 {
+			refresh = &a.VirtualOutput.Refresh
+		}
+		body = struct {
+			Name    string   `json:"name"`
+			Width   int      `json:"width"`
+			Height  int      `json:"height"`
+			Refresh *float64 `json:"refresh"`
+		}{a.VirtualOutput.Name, a.VirtualOutput.Width, a.VirtualOutput.Height, refresh}
+	case "RemoveVirtualOutput":
+		body = struct {
+			Name string `json:"name"`
+		}{a.VirtualOutput.Name}
 	case "SwitchMode":
 		body = struct {
 			Name string `json:"name"`

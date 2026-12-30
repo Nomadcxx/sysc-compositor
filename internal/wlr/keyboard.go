@@ -888,6 +888,17 @@ func (c *Compositor) executeBindAction(action bind.Action) {
 			c.suspend()
 		}
 		return
+	case bind.ActionCreateVirtualOutput, bind.ActionRemoveVirtualOutput:
+		var err error
+		if action.Name == bind.ActionCreateVirtualOutput {
+			err = c.CreateVirtualOutput(action.VirtualOutput)
+		} else {
+			err = c.RemoveVirtualOutput(action.VirtualOutput.Name)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "sysc-compositor: %s: %v\n", action.Name, err)
+		}
+		return
 	case bind.ActionToggleDebugTint:
 		c.ToggleDebugTint()
 		return

@@ -269,6 +269,7 @@ type Compositor struct {
 	offscreenTimer     *time.Timer
 	keyboardMonitor    func(a11y.Key, time.Duration) a11y.Decision
 	globalShortcuts    globalShortcuts
+	virtualOutputs     map[string]virtualOutput
 	a11y               a11yState
 	activeWorkspaces   map[string]activeWorkspace
 	// floatingOrder is the floating windows' stack in the scene, bottom first.
@@ -1159,6 +1160,7 @@ func (c *Compositor) Destroy() {
 	c.keyboardDevices = nil
 	c.configurePointerHiding(false, nil)
 	c.suppressedKeys = nil
+	c.virtualOutputs = nil // the main backend destroyed theirs
 	c.keyboardRoutes = nil
 	c.pointerButtons = nil
 	c.virtualKeyboards = nil
