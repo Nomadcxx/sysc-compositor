@@ -24,6 +24,7 @@ package wlr
 #include <wlr/types/wlr_content_type_v1.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_data_device.h>
+#include <wlr/types/wlr_drm_lease_v1.h>
 #include <wlr/types/wlr_fractional_scale_v1.h>
 #include <wlr/types/wlr_gamma_control_v1.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
@@ -170,7 +171,8 @@ type Compositor struct {
 	knownOutputs              map[string]config.OutputName
 	applyingOutputConfigs     bool
 	display                   *C.struct_wl_display
-	globalFilter              unsafe.Pointer // struct sysc_global_filter
+	globalFilter              unsafe.Pointer                     // struct sysc_global_filter
+	drmLease                  *C.struct_wlr_drm_lease_v1_manager // nil without monitors to lease
 	extWorkspaces             *extWorkspaces
 	backend                   *C.struct_wlr_backend
 	session                   *C.struct_wlr_session
@@ -798,6 +800,9 @@ func NewWith(opts Options) (*Compositor, error) {
 		return nil, err
 	}
 	if err := c.createPacing(); err != nil {
+		return nil, err
+	}
+	if err := c.createLegacyProtocols(); err != nil {
 		return nil, err
 	}
 	if c.seat = C.wlr_seat_create(c.display, cCString("seat0")); c.seat == nil {

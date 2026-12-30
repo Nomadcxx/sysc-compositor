@@ -172,17 +172,11 @@ func TestM10InputIdleGlobalsAdvertised(t *testing.T) {
 
 // TestNiriGlobalsAdvertised lists every global a Niri 26.04 session offers
 // (wayland-info, 2026-12-23), without wl_eglstream_display, which the NVIDIA
-// driver adds. Each is offered here too or named as a tracked gap, and a gap
-// that closes has to leave the list. That session sets prefer-no-csd, without
+// driver adds. Each is offered here too. That session sets prefer-no-csd, without
 // which neither compositor offers the two decoration globals.
 func TestNiriGlobalsAdvertised(t *testing.T) {
 	c := newNestedWith(t, Options{PreferNoCSD: true})
 	globals, _ := advertised(runClient(t, c, []string{"wayland-info"}, nil, nil))
-	gaps := map[string]string{
-		"mutter_x11_interop":     "sysc-2474",
-		"wl_drm":                 "sysc-2474",
-		"wp_drm_lease_device_v1": "sysc-2474",
-	}
 	for _, iface := range []string{
 		"ext_background_effect_manager_v1", "ext_data_control_manager_v1",
 		"ext_foreign_toplevel_list_v1", "ext_idle_notifier_v1", "ext_session_lock_manager_v1",
@@ -202,13 +196,8 @@ func TestNiriGlobalsAdvertised(t *testing.T) {
 		"zxdg_decoration_manager_v1", "zxdg_exporter_v2", "zxdg_importer_v2",
 		"zxdg_output_manager_v1",
 	} {
-		_, offered := globals[iface]
-		issue, gap := gaps[iface]
-		switch {
-		case !offered && !gap:
+		if _, offered := globals[iface]; !offered {
 			t.Errorf("%s: Niri offers it and this compositor does not", iface)
-		case offered && gap:
-			t.Errorf("%s is offered now: take it off the gap list (%s)", iface, issue)
 		}
 	}
 }
