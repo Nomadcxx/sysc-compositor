@@ -562,6 +562,7 @@ func (c *Compositor) drawOutput(data unsafe.Pointer, waited time.Duration) {
 	}
 	before := output.commit_seq
 	frame := drawnFrame{started: pacingNow(), waited: waited, clock: c.screenClock(data)}
+	c.tickAnimationsFor(data, frame.started)
 	c.syncTopLayerStacking(data)
 	c.flushWindowState()
 	c.resumeSeenWindows()

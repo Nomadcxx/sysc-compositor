@@ -348,6 +348,7 @@ func (c *Compositor) reapplyWindowRules() {
 		c.syncViewOpacity(view)
 	}
 	c.syncBobbing(time.Now())
+	c.scheduleAnimationTick()
 	// A rule that changes the border width resizes the window inside its tile.
 	if resized {
 		c.applyWorkspaceModel()

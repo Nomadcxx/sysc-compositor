@@ -149,51 +149,49 @@ import (
 // Compositor holds the wlroots object graph for one running server. Every
 // method must be called on the thread that ran LockOSThread.
 type Compositor struct {
-	debugRuntime               debugRuntime
-	resizeTransaction          *resizeTransaction
-	collectingResize           int
-	screenTransitions          map[unsafe.Pointer]*screenTransition
-	screenTransitionTimer      *time.Timer
-	screenTransitionGeneration uint64
-	animationShaders           *animationShaderSet
-	debugConfig                config.Debug
-	configNotification         config.ConfigNotification
-	configNotice               configNotice
-	workspaceAutoBackAndForth  bool
-	disablePowerKeyHandling    bool
-	trackLayoutWindow          bool
-	focusFollowsMouse          *config.FocusFollowsMouse
-	warpMouseToFocus           *config.WarpMouseToFocus
-	pointerHiding              pointerHiding
-	tabletInRange              bool
-	touchpadsOff               bool // by toggle-touchpad
-	surfaceLayouts             map[unsafe.Pointer]*surfaceLayout
-	suspend                    func()
-	knownOutputs               map[string]config.OutputName
-	applyingOutputConfigs      bool
-	display                    *C.struct_wl_display
-	globalFilter               unsafe.Pointer // struct sysc_global_filter
-	extWorkspaces              *extWorkspaces
-	backend                    *C.struct_wlr_backend
-	session                    *C.struct_wlr_session
-	renderer                   *C.struct_wlr_renderer
-	rendererLost               *Listener
-	rendererRecoveryQueued     bool
-	rendererBuffers            map[*C.struct_wlr_client_buffer]*rendererBuffer
-	rendererSurfaces           map[*C.struct_wlr_surface]*rendererSurface
-	rendererCopies             int // commits whose pixels were copied, for tests
-	alloc                      *C.struct_wlr_allocator
-	comp                       *C.struct_wlr_compositor
-	layout                     *C.struct_wlr_output_layout
-	scene                      *C.struct_wlr_scene
-	capture                    *captureProtocol
-	pipewire                   *pipeWire
-	casts                      map[uint64]*screenCast
-	castTargetWindows          map[uint64]bool // the windows a cast shows, for is-window-cast-target
-	dynamicCastID              uint64
-	captureNodes               map[*C.struct_wlr_scene_node]*captureNodeOwner
-	xdgDecorationManager       unsafe.Pointer
-	kdeDecorationManager       unsafe.Pointer
+	debugRuntime              debugRuntime
+	resizeTransaction         *resizeTransaction
+	collectingResize          int
+	screenTransitions         map[unsafe.Pointer]*screenTransition
+	animationShaders          *animationShaderSet
+	debugConfig               config.Debug
+	configNotification        config.ConfigNotification
+	configNotice              configNotice
+	workspaceAutoBackAndForth bool
+	disablePowerKeyHandling   bool
+	trackLayoutWindow         bool
+	focusFollowsMouse         *config.FocusFollowsMouse
+	warpMouseToFocus          *config.WarpMouseToFocus
+	pointerHiding             pointerHiding
+	tabletInRange             bool
+	touchpadsOff              bool // by toggle-touchpad
+	surfaceLayouts            map[unsafe.Pointer]*surfaceLayout
+	suspend                   func()
+	knownOutputs              map[string]config.OutputName
+	applyingOutputConfigs     bool
+	display                   *C.struct_wl_display
+	globalFilter              unsafe.Pointer // struct sysc_global_filter
+	extWorkspaces             *extWorkspaces
+	backend                   *C.struct_wlr_backend
+	session                   *C.struct_wlr_session
+	renderer                  *C.struct_wlr_renderer
+	rendererLost              *Listener
+	rendererRecoveryQueued    bool
+	rendererBuffers           map[*C.struct_wlr_client_buffer]*rendererBuffer
+	rendererSurfaces          map[*C.struct_wlr_surface]*rendererSurface
+	rendererCopies            int // commits whose pixels were copied, for tests
+	alloc                     *C.struct_wlr_allocator
+	comp                      *C.struct_wlr_compositor
+	layout                    *C.struct_wlr_output_layout
+	scene                     *C.struct_wlr_scene
+	capture                   *captureProtocol
+	pipewire                  *pipeWire
+	casts                     map[uint64]*screenCast
+	castTargetWindows         map[uint64]bool // the windows a cast shows, for is-window-cast-target
+	dynamicCastID             uint64
+	captureNodes              map[*C.struct_wlr_scene_node]*captureNodeOwner
+	xdgDecorationManager      unsafe.Pointer
+	kdeDecorationManager      unsafe.Pointer
 	// toplevelDecorations maps each xdg toplevel to its xdg-decoration
 	// object, which tells whether the window is server-side decorated.
 	toplevelDecorations map[*C.struct_wlr_xdg_toplevel]*C.struct_wlr_xdg_toplevel_decoration_v1

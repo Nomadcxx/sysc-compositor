@@ -11,6 +11,7 @@ import (
 	"github.com/Nomadcxx/sysc-compositor/internal/layout"
 )
 
+// animationFrame is a step without an output that has a refresh rate.
 const animationFrame = 16 * time.Millisecond
 
 type animationKey struct {
@@ -71,22 +72,59 @@ func (a *runningAnimation) velocityAt(elapsed time.Duration) float64 {
 	return a.spring.VelocityAt(elapsed) / a.rate()
 }
 
+// scheduleAnimationTick starts the animation clock, which each output's frames
+// then drive: an output draws an animation as it is when that frame shows. The
+// timer gives the first step, and those after one that changed nothing on any
+// output, which then draws no frame.
 func (c *Compositor) scheduleAnimationTick() {
-	if c.animationTimer != nil || len(c.animations) == 0 && !c.bobbing() {
+	if c.animationTimer == nil && c.animating() {
+		c.armAnimationTimer(0)
+	}
+}
+
+func (c *Compositor) animating() bool {
+	return len(c.animations) > 0 || len(c.screenTransitions) > 0 || c.bobbing()
+}
+
+func (c *Compositor) armAnimationTimer(wait time.Duration) {
+	var timer *time.Timer
+	timer = time.AfterFunc(wait, func() {
+		_ = c.Post(func() {
+			if c.animationTimer == timer { // no frame came first
+				c.tickAnimations(time.Now().Add(c.fastestRefresh()))
+			}
+		})
+	})
+	c.animationTimer = timer
+}
+
+func (c *Compositor) fastestRefresh() time.Duration {
+	fastest := animationFrame
+	for output := range c.sceneOutputs {
+		if clock, _ := c.outputClock(output); clock.refresh > 0 {
+			fastest = min(fastest, clock.refresh)
+		}
+	}
+	return fastest
+}
+
+// tickAnimationsFor brings running animations to when output shows a frame
+// that it starts to draw at now.
+func (c *Compositor) tickAnimationsFor(output unsafe.Pointer, now time.Duration) {
+	if c.animationTimer == nil {
 		return
 	}
-	c.animationTimer = time.AfterFunc(animationFrame, func() {
-		_ = c.Post(func() { c.tickAnimations(time.Now()) })
-	})
+	clock, vrr := c.outputClock(output)
+	c.tickAnimations(time.Now().Add(clock.showsAt(now, vrr) - now))
 }
 
 func (c *Compositor) tickAnimations(now time.Time) {
-	c.animationTimer = nil
 	for key, current := range c.animations {
 		if c.animations[key] != current {
 			continue
 		}
-		elapsed := now.Sub(current.started)
+		// Outputs take turns, and one can show its frame before another.
+		elapsed := max(0, now.Sub(current.started))
 		if elapsed >= current.duration() {
 			delete(c.animations, key)
 			current.set(current.valueAt(elapsed))
@@ -98,6 +136,7 @@ func (c *Compositor) tickAnimations(now time.Time) {
 		current.set(current.valueAt(elapsed))
 	}
 	c.syncBobbing(now)
+	c.tickScreenTransitions(now)
 	if c.switcher.dirty {
 		c.syncSwitcher()
 	}
@@ -106,7 +145,14 @@ func (c *Compositor) tickAnimations(now time.Time) {
 		c.syncTabIndicators()
 	}
 	c.damageCaptureSources()
-	c.scheduleAnimationTick()
+	if c.animationTimer != nil {
+		c.animationTimer.Stop()
+		c.animationTimer = nil
+	}
+	if c.animating() {
+		// Late enough for the next frame to come first.
+		c.armAnimationTimer(c.fastestRefresh() * 3 / 2)
+	}
 }
 
 func (c *Compositor) animationValue(key animationKey, fallback float64, now time.Time) (float64, float64, bool) {
