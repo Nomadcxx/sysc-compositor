@@ -114,18 +114,16 @@ func (c *Compositor) hdrSupport(pointer unsafe.Pointer) hdrSupport {
 }
 
 func (c *Compositor) hdrSnapshot(pointer unsafe.Pointer) HDRSnapshot {
-	missing := c.hdrSupport(pointer).missing()
+	missing, setting := c.hdrSupport(pointer).missing(), c.outputConfig(pointer).HDRSetting()
 	snapshot := HDRSnapshot{
 		Supported: missing == "",
 		Enabled:   (*C.struct_wlr_output)(pointer).image_description != nil,
-		SDRWhite:  config.DefaultSDRWhite,
+		Mode:      setting.Mode,
+		SDRWhite:  setting.SDRWhite,
 		Note:      c.hdrNotes[pointer],
 	}
 	if missing != "" {
 		snapshot.Note = missing
-	}
-	if section := c.outputConfig(pointer); section != nil && section.HDR.SDRWhite != 0 {
-		snapshot.Mode, snapshot.SDRWhite = section.HDR.Mode, section.HDR.SDRWhite
 	}
 	return snapshot
 }
@@ -149,14 +147,14 @@ func (c *Compositor) outputWantsHDR(pointer unsafe.Pointer) hdrRequest {
 		policy = &hdrPolicy{}
 		c.hdrPolicies[pointer] = policy
 	}
-	now, mode := time.Now(), c.hdrMode(pointer)
-	if !policy.want(now, mode, content) || c.hdrBlocked[pointer] {
+	now, setting := time.Now(), c.outputConfig(pointer).HDRSetting()
+	if !policy.want(now, setting.Mode, content) || c.hdrBlocked[pointer] {
 		return hdrRequest{}
 	}
-	if mode == config.HDRAuto {
+	if setting.Mode == config.HDRAuto {
 		c.watchAutoHDR(pointer, policy, now)
 	}
-	return hdrRequest{on: true, sdrWhite: c.outputConfig(pointer).HDR.SDRWhite}
+	return hdrRequest{on: true, sdrWhite: setting.SDRWhite}
 }
 
 // syncOutputHDR switches an output when what it should show has changed, and
@@ -177,7 +175,9 @@ func (c *Compositor) syncOutputHDR(pointer unsafe.Pointer, scene *C.struct_wlr_s
 	}
 	c.hdrRequested[pointer] = want
 	defer c.refreshState()
-	if want.on || !asked && c.hdrMode(pointer) == config.HDRAuto {
+	// Whoever asks for HDR hears why there is none; the default says nothing.
+	section := c.outputConfig(pointer)
+	if want.on || !asked && section != nil && section.HDR.Mode == config.HDRAuto {
 		if reason := c.hdrSupport(pointer).missing(); reason != "" {
 			fmt.Fprintf(os.Stderr, "sysc-compositor: output %s stays SDR: %s\n", outputName(pointer), reason)
 			return false

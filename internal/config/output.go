@@ -25,7 +25,7 @@ type OutputConfig struct {
 	Modeline *Modeline
 	// VRR nil keeps variable refresh rate off.
 	VRR *VRR
-	// HDR has no counterpart in Niri.
+	// HDR has no counterpart in Niri. HDRSetting reads it.
 	HDR HDRConfig
 	// AllowTearing lets a fullscreen window that asks for it, or that a
 	// window rule picks, reach the screen without waiting for the next
@@ -80,6 +80,15 @@ const (
 type HDRConfig struct {
 	Mode     HDRMode
 	SDRWhite float64
+}
+
+// HDRSetting is the output's HDR setting. An output without one, or without a
+// section, is on auto.
+func (o *OutputConfig) HDRSetting() HDRConfig {
+	if o == nil || o.HDR.SDRWhite == 0 {
+		return HDRConfig{Mode: HDRAuto, SDRWhite: DefaultSDRWhite}
+	}
+	return o.HDR
 }
 
 // NewHDR checks a mode and a brightness of SDR white.
