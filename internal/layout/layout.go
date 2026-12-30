@@ -2061,3 +2061,35 @@ func clampSizeHint(size, minSize, maxSize int) int {
 	}
 	return size
 }
+
+// ReplaceWindow gives id's place to newID, which is not on the workspace: its
+// column or floating rectangle, size, stacking and focus. Size hints are the
+// caller's to set again.
+func (w *Workspace) ReplaceWindow(id, newID uint64) bool {
+	has := func(id uint64) bool { return w.indexOf(id) >= 0 || w.floatingIndexOf(id) >= 0 }
+	if newID == 0 || !has(id) || has(newID) {
+		return false
+	}
+	replace := func(at *uint64) {
+		if *at == id {
+			*at = newID
+		}
+	}
+	for i := range w.columns {
+		for j := range w.columns[i].tiles {
+			replace(&w.columns[i].tiles[j].id)
+			replace(&w.columns[i].tiles[j].parent)
+		}
+	}
+	for i := range w.floating {
+		replace(&w.floating[i].tile.id)
+		replace(&w.floating[i].tile.parent)
+	}
+	replace(&w.focusedFloat)
+	replace(&w.activeFloat)
+	replace(&w.splitNext)
+	if leaf := w.tree.leaf(id); leaf != nil {
+		leaf.id = newID
+	}
+	return true
+}

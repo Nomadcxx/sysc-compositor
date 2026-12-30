@@ -270,6 +270,7 @@ type Compositor struct {
 	keyboardMonitor    func(a11y.Key, time.Duration) a11y.Decision
 	globalShortcuts    globalShortcuts
 	virtualOutputs     map[string]virtualOutput
+	processParent      func(pid int) int // tests put their own here
 	a11y               a11yState
 	activeWorkspaces   map[string]activeWorkspace
 	// floatingOrder is the floating windows' stack in the scene, bottom first.
@@ -640,6 +641,7 @@ func NewWith(opts Options) (*Compositor, error) {
 	c.backendOutputs = map[unsafe.Pointer]struct{}{}
 	c.outputConfigs = slices.Clone(opts.Outputs)
 	c.mapped = map[unsafe.Pointer]bool{}
+	c.processParent = processParent
 	c.sceneTrees = map[unsafe.Pointer]*C.struct_wlr_scene_tree{}
 	c.animations = map[animationKey]*runningAnimation{}
 	c.activeWorkspaces = map[string]activeWorkspace{}

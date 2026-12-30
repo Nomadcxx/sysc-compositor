@@ -1527,6 +1527,7 @@ func (c *Compositor) focusViewWithoutRaising(view *toplevelView) {
 }
 
 func (c *Compositor) focusViewWith(view *toplevelView, focus func(*wm.Model, uint64) bool) {
+	view = c.visibleView(view)
 	if view == nil || view.toplevel == nil {
 		return
 	}
@@ -1967,7 +1968,8 @@ func (c *Compositor) handleNewToplevel(data unsafe.Pointer) {
 					c.model.SetMaximized(view.id, true)
 				}
 			}
-			if c.opensFocused(view, takesFocus) {
+			// A window over the focused terminal has its focus whatever a rule says.
+			if c.opensFocused(view, takesFocus) || c.visibleView(c.focusedView) == view {
 				c.focusView(view)
 				c.warpPointerToFocus(false)
 			} else if previousFocus != 0 && previousFocus != view.id {

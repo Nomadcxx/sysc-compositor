@@ -888,7 +888,7 @@ static void sysc_idle_client_free(struct sysc_idle_client *c) {
 
 // Maps a toplevel and takes an idle notification on the user seat. Returns 0,
 // or the step that failed.
-static int sysc_idle_client_start(const char *display_name, uint32_t timeout_ms,
+static int sysc_idle_client_start(const char *display_name, const char *app_id, uint32_t timeout_ms,
 		struct sysc_idle_client **out) {
 	struct sysc_idle_client *c = calloc(1, sizeof(*c));
 	if (c == NULL) {
@@ -925,6 +925,9 @@ static int sysc_idle_client_start(const char *display_name, uint32_t timeout_ms,
 		return 6;
 	}
 	wl_proxy_add_listener(c->toplevel, (void (**)(void))&sysc_idle_toplevel_listener, c);
+	if (app_id != NULL) {
+		wl_proxy_marshal(c->toplevel, 3, app_id);
+	}
 	wl_surface_commit(c->surface);
 	while (!c->configured) {
 		if (wl_display_dispatch(c->display) < 0) {
@@ -1633,10 +1636,22 @@ type ToplevelClient struct {
 // StartToplevelClient connects, maps a toplevel and takes an idle
 // notification with the given timeout.
 func StartToplevelClient(display string, timeout time.Duration) (*ToplevelClient, error) {
+	return startToplevelClient(display, nil, timeout)
+}
+
+// StartToplevelClientAs is StartToplevelClient for a window that has its app ID
+// when it maps, as real apps do.
+func StartToplevelClientAs(display, appID string, timeout time.Duration) (*ToplevelClient, error) {
+	id := C.CString(appID)
+	defer C.free(unsafe.Pointer(id))
+	return startToplevelClient(display, id, timeout)
+}
+
+func startToplevelClient(display string, appID *C.char, timeout time.Duration) (*ToplevelClient, error) {
 	name := C.CString(display)
 	defer C.free(unsafe.Pointer(name))
 	var state *C.struct_sysc_idle_client
-	if code := int(C.sysc_idle_client_start(name, C.uint32_t(timeout.Milliseconds()), &state)); code != 0 {
+	if code := int(C.sysc_idle_client_start(name, appID, C.uint32_t(timeout.Milliseconds()), &state)); code != 0 {
 		detail := ""
 		if state != nil {
 			if state.display != nil {
