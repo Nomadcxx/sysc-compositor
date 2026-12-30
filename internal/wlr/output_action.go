@@ -102,11 +102,9 @@ func editOutputConfig(section config.OutputConfig, raw json.RawMessage) (config.
 		case "Hdr":
 			var mode string
 			_ = json.Unmarshal(fields.Mode, &mode)
-			sdrWhite := section.HDR.SDRWhite
+			sdrWhite := section.HDRSetting().SDRWhite
 			if fields.SDRWhite != nil {
 				sdrWhite = *fields.SDRWhite
-			} else if sdrWhite == 0 {
-				sdrWhite = config.DefaultSDRWhite
 			}
 			hdr, err := config.NewHDR(mode, sdrWhite)
 			if err != nil {

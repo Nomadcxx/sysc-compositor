@@ -142,7 +142,7 @@ func TestHDRActionIsAnsweredAfterTheSwitch(t *testing.T) {
 		do   func()
 		want HDRSnapshot
 	}{
-		{"start", func() {}, HDRSnapshot{Supported: true, SDRWhite: 203}},
+		{"start", func() {}, HDRSnapshot{Supported: true, Mode: config.HDRAuto, SDRWhite: 203}},
 		{"on", func() { act(`{"Hdr":{"mode":"on","sdr_white":250}}`) },
 			HDRSnapshot{Supported: true, Enabled: true, Mode: config.HDROn, SDRWhite: 250}},
 		{"another setting", func() { act(`{"Scale":{"scale":{"Specific":1.25}}}`) },

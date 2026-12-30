@@ -44,9 +44,10 @@ func TestAutoHDRFollowsContent(t *testing.T) {
 }
 
 // colorTest runs drive with a window on an output that takes HDR, and a
-// function that sets the HDR mode of that output.
+// function that sets the HDR mode of that output. That is unset until then, or
+// what start says.
 func colorTest(t *testing.T, drive func(c *Compositor, output unsafe.Pointer, view *toplevelView,
-	client *testclient.ToplevelClient, mode func(config.HDRMode))) {
+	client *testclient.ToplevelClient, mode func(config.HDRMode)), start ...config.HDRMode) {
 	t.Helper()
 	c := newNested(t)
 	backend, output, err := addHDRTestOutput(c, 640, 480)
@@ -67,14 +68,17 @@ func colorTest(t *testing.T, drive func(c *Compositor, output unsafe.Pointer, vi
 		}
 	}
 	name := outputName(output)
-	mode := func(mode config.HDRMode) {
-		onCompositor(t, c, func() {
-			if err := c.Reconfigure(Options{Animations: config.Animations{Off: true}, Outputs: []config.OutputConfig{{
-				Name: name, HDR: config.HDRConfig{Mode: mode, SDRWhite: 203}}}}); err != nil {
-				t.Error(err)
-			}
-		})
+	configure := func(modes ...config.HDRMode) {
+		options := Options{Animations: config.Animations{Off: true}}
+		for _, mode := range modes {
+			options.Outputs = []config.OutputConfig{{Name: name, HDR: config.HDRConfig{Mode: mode, SDRWhite: 203}}}
+		}
+		if err := c.Reconfigure(options); err != nil {
+			t.Error(err)
+		}
 	}
+	configure(start...)
+	mode := func(mode config.HDRMode) { onCompositor(t, c, func() { configure(mode) }) }
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -117,12 +121,12 @@ func eventually(t *testing.T, c *Compositor, limit time.Duration, what string, m
 }
 
 // TestColorManagerIsHiddenWithoutHDR: a client that finds the global offers
-// HDR, which an output that is not set to it would only turn back into SDR.
+// HDR, which an output with hdr off would only turn back into SDR.
 func TestColorManagerIsHiddenWithoutHDR(t *testing.T) {
 	colorTest(t, func(c *Compositor, output unsafe.Pointer, view *toplevelView,
 		client *testclient.ToplevelClient, mode func(config.HDRMode)) {
 		if _, err := client.BindColor(); !errors.Is(err, testclient.ErrNoColorManagement) {
-			t.Errorf("with hdr unset, BindColor() = %v, want no global", err)
+			t.Errorf("with hdr off, BindColor() = %v, want no global", err)
 		}
 		mode(config.HDRAuto)
 		eventually(t, c, time.Second, "the global with hdr auto", func() bool { return c.colorManager != nil })
@@ -132,10 +136,11 @@ func TestColorManagerIsHiddenWithoutHDR(t *testing.T) {
 			return
 		}
 		color.Close()
-	})
+	}, config.HDROff)
 }
 
-// TestWindowTurnsAutoHDROn follows one window: it hears of HDR while the output
+// TestWindowTurnsAutoHDROn follows one window on an output without an output
+// section, for which auto is the default: it hears of HDR while the output
 // is still SDR, turns it on only when it shows HDR in fullscreen, keeps it
 // while scrolled out of view, and lets go of it on a desktop where nothing else draws.
 func TestWindowTurnsAutoHDROn(t *testing.T) {
@@ -152,7 +157,6 @@ func TestWindowTurnsAutoHDROn(t *testing.T) {
 				}
 			})
 		}
-		mode(config.HDRAuto)
 		eventually(t, c, time.Second, "the global", func() bool { return c.colorManager != nil })
 		color, err := client.BindColor()
 		if err != nil {

@@ -102,19 +102,12 @@ func (p *hdrPolicy) want(now time.Time, mode config.HDRMode, content bool) bool 
 	return p.on
 }
 
-func (c *Compositor) hdrMode(pointer unsafe.Pointer) config.HDRMode {
-	if section := c.outputConfig(pointer); section != nil {
-		return section.HDR.Mode
-	}
-	return config.HDROff
-}
-
 // syncColorManagement tells the windows of an output whether to draw in HDR,
 // and reports whether a fullscreen one on its active workspace does. The
-// protocol appears with the first output that is set to HDR and can do it:
+// protocol appears with the first output that can do HDR and is not set to off:
 // without it no client offers HDR.
 func (c *Compositor) syncColorManagement(pointer unsafe.Pointer) (content bool) {
-	hdr := c.hdrMode(pointer) != config.HDROff && !c.hdrBlocked[pointer] &&
+	hdr := c.outputConfig(pointer).HDRSetting().Mode != config.HDROff && !c.hdrBlocked[pointer] &&
 		c.hdrSupport(pointer).missing() == ""
 	if c.colorManager == nil {
 		if !hdr {
