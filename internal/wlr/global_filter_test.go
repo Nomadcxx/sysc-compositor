@@ -54,6 +54,8 @@ func TestSecurityContextHidesPrivilegedGlobals(t *testing.T) {
 		"wp_pointer_warp_v1",
 		// Each only delays the frames of the client's own surface.
 		"wp_commit_timing_manager_v1", "wp_fifo_manager_v1",
+		// VR headsets only, buffers as in linux-dmabuf, and nothing at all.
+		"wp_drm_lease_device_v1", "wl_drm", "mutter_x11_interop",
 	}
 	restricted := []string{
 		"ext_data_control_manager_v1", "ext_foreign_toplevel_image_capture_source_manager_v1",

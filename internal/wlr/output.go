@@ -587,6 +587,9 @@ func (c *Compositor) drawOutput(data unsafe.Pointer, waited time.Duration) {
 // handleNewOutput brings up an output the backend just announced and gives it a
 // scene output so clients paint into the nested session rather than nowhere.
 func (c *Compositor) handleNewOutput(data unsafe.Pointer) {
+	if c.offerHeadset(data) {
+		return
+	}
 	if !c.admitDebugOutput(data) {
 		return
 	}

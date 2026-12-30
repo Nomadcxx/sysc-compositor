@@ -309,6 +309,18 @@ func addIdentifiedHeadlessTestOutput(c *Compositor, width, height uint32, make, 
 	})
 }
 
+// markNonDesktopForTest makes the output look like a VR headset.
+func markNonDesktopForTest(output unsafe.Pointer) {
+	(*C.struct_wlr_output)(output).non_desktop = true
+}
+
+// addNonDesktopTestOutput connects an output that looks like a VR headset.
+func addNonDesktopTestOutput(c *Compositor) (*headlessTestBackend, error) {
+	return addPreparedHeadlessTestOutput(c, 80, 60, func(output *C.struct_wlr_output) {
+		output.non_desktop = true
+	})
+}
+
 // addPreparedHeadlessTestOutput runs prepare on the output before the
 // compositor hears of it.
 func addPreparedHeadlessTestOutput(c *Compositor, width, height uint32, prepare func(*C.struct_wlr_output)) (*headlessTestBackend, error) {

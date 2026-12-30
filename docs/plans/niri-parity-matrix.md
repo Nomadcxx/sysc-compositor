@@ -261,7 +261,8 @@ global is ticked only with its handler and a test (Q7). `TestNiriGlobalsAdvertis
 | wp_security_context_manager_v1 | [x] | M15 | sandboxed clients lose the globals Niri restricts, plus the image-capture and output-power globals Niri does not offer (`TestSecurityContextHidesPrivilegedGlobals`) |
 | ext_workspace_manager_v1 | [x] | M15 | `TestExtWorkspaceFollowsTheModel`: groups are outputs, only named workspaces have an id, activate and assign apply on commit; hidden from sandboxed clients |
 | zxdg_exporter_v2, zxdg_importer_v2 | [x] | M15 | `TestXDGForeignSetsTheParent` |
-| wp_drm_lease_device_v1, wl_drm, mutter_x11_interop | [ ] | — | `sysc-2474` |
+| wp_drm_lease_device_v1 | [x] | — | VR headsets (outputs the kernel marks non-desktop) are offered for lease and never get a workspace (`TestHeadsetIsLeasedNotUsed` on vkms, `TestNonDesktopOutputIsNoMonitor`); not tried with a real headset |
+| wl_drm, mutter_x11_interop | [x] | — | `TestLegacyGlobalsAreOffered`; as in Niri, `mutter_x11_interop` accepts requests and does nothing. NVIDIA apps pick the same buffers with and without `wl_drm` |
 
 ## Window opening
 
