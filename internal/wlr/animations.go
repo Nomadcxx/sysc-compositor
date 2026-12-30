@@ -1,6 +1,7 @@
 package wlr
 
 import (
+	"image"
 	"math"
 	"time"
 	"unsafe"
@@ -248,12 +249,12 @@ func (c *Compositor) animateViewPosition(view *toplevelView, x, y int, kind conf
 }
 
 // setViewScenePosition puts the view where the layout says, plus its
-// baba-is-float offset.
+// fullscreen inset and its baba-is-float offset.
 func (c *Compositor) setViewScenePosition(view *toplevelView, x, y int) {
 	if view == nil || view.tree == nil {
 		return
 	}
-	y += view.bobY
+	x, y = x+view.fullscreenInset.X, y+view.fullscreenInset.Y+view.bobY
 	sceneFXNodeSetPosition(unsafe.Pointer(&view.tree.node), x, y)
 	if view.resizeSnapshot != nil {
 		sceneFXTreeSetPosition(view.resizeSnapshot, x, y)
@@ -310,6 +311,11 @@ func (c *Compositor) viewOffOutput(view *toplevelView) bool {
 	x, y := view.treePosition()
 	geometry := view.geometry()
 	width, height := geometry.w, geometry.h
+	// Black fills the output around a smaller fullscreen window.
+	if inset := view.fullscreenInset; inset != (image.Point{}) {
+		x, y = x-inset.X, y-inset.Y
+		width, height = max(width, view.tile.X), max(height, view.tile.Y)
+	}
 	// A client that has not shrunk to its tile yet is centred on it.
 	if view.tile.X > 0 && view.tile.X < width {
 		x, width = x+(width-view.tile.X)/2, view.tile.X

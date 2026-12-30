@@ -68,6 +68,12 @@ func (l *scanoutLog) observe(now time.Time, reason, window string) (string, bool
 	return fmt.Sprintf("direct scanout off: %s (%q)", reason, window), true
 }
 
+// scanoutReason is "active", or why the last frame of a scene output was
+// composited.
+func scanoutReason(sceneOutput unsafe.Pointer) string {
+	return C.GoString(C.sysc_scanout_reason(sceneOutput))
+}
+
 func (c *Compositor) logScanout(pointer, sceneOutput unsafe.Pointer) {
 	name, window := outputName(pointer), ""
 	if view := c.windowAboveTopLayer(name); view != nil {
@@ -84,7 +90,7 @@ func (c *Compositor) logScanout(pointer, sceneOutput unsafe.Pointer) {
 		log = &scanoutLog{}
 		c.scanoutLogs[name] = log
 	}
-	reason := C.GoString(C.sysc_scanout_reason(sceneOutput))
+	reason := scanoutReason(sceneOutput)
 	if line, ok := log.observe(time.Now(), reason, window); ok {
 		fmt.Fprintf(os.Stderr, "sysc-compositor: output %s: %s\n", name, line)
 	}
