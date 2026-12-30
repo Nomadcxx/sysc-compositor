@@ -248,12 +248,12 @@ func (c *Compositor) animateViewPosition(view *toplevelView, x, y int, kind conf
 }
 
 // setViewScenePosition puts the view where the layout says, plus its
-// baba-is-float offset.
+// fullscreen inset and its baba-is-float offset.
 func (c *Compositor) setViewScenePosition(view *toplevelView, x, y int) {
 	if view == nil || view.tree == nil {
 		return
 	}
-	y += view.bobY
+	x, y = x+view.fullscreenInset.X, y+view.fullscreenInset.Y+view.bobY
 	sceneFXNodeSetPosition(unsafe.Pointer(&view.tree.node), x, y)
 	if view.resizeSnapshot != nil {
 		sceneFXTreeSetPosition(view.resizeSnapshot, x, y)

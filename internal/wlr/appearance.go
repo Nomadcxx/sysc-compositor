@@ -175,6 +175,7 @@ func (c *Compositor) applyViewAppearance(view *toplevelView) {
 	if view == nil || view.toplevel == nil || view.tree == nil {
 		return
 	}
+	c.syncFullscreenBackdrop(view)
 	geometry := view.geometry()
 	var radii config.CornerRadius
 	if !view.fullscreen && view.appearance.GeometryCornerRadius != nil {

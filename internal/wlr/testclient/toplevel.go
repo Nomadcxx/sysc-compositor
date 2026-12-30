@@ -802,7 +802,8 @@ static int sysc_client_bind_touch(struct sysc_idle_client *c) {
 	return wl_display_roundtrip(c->display) < 0 ? 3 : 0;
 }
 
-static struct wl_buffer *sysc_idle_color_buffer(struct wl_shm *shm, int width, int height, uint32_t color) {
+static struct wl_buffer *sysc_idle_format_buffer(struct wl_shm *shm, int width, int height,
+		uint32_t color, uint32_t format) {
 	int stride = width * 4, size = stride * height;
 	int fd = memfd_create("sysc-idle-test", MFD_CLOEXEC);
 	if (fd < 0) {
@@ -821,10 +822,13 @@ static struct wl_buffer *sysc_idle_color_buffer(struct wl_shm *shm, int width, i
 	if (pool == NULL) {
 		return NULL;
 	}
-	struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, width, height, stride,
-			WL_SHM_FORMAT_XRGB8888);
+	struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, width, height, stride, format);
 	wl_shm_pool_destroy(pool);
 	return buffer;
+}
+
+static struct wl_buffer *sysc_idle_color_buffer(struct wl_shm *shm, int width, int height, uint32_t color) {
+	return sysc_idle_format_buffer(shm, width, height, color, WL_SHM_FORMAT_XRGB8888);
 }
 
 static int sysc_idle_paint_child(struct sysc_idle_client *c, uint32_t color, int x, int y, int width, int height) {
@@ -850,8 +854,8 @@ static struct wl_buffer *sysc_idle_buffer(struct wl_shm *shm, int width, int hei
 	return sysc_idle_color_buffer(shm, width, height, 0);
 }
 
-static int sysc_idle_paint(struct sysc_idle_client *c, uint32_t color, int width, int height) {
-	struct wl_buffer *next = sysc_idle_color_buffer(c->shm, width, height, color);
+static int sysc_idle_paint(struct sysc_idle_client *c, uint32_t color, int width, int height, uint32_t format) {
+	struct wl_buffer *next = sysc_idle_format_buffer(c->shm, width, height, color, format);
 	if (next == NULL) return -1;
 	wl_buffer_destroy(c->buffer); c->buffer = next;
 	wl_surface_attach(c->surface, next, 0, 0);
@@ -1672,10 +1676,19 @@ func (c *ToplevelClient) PaintSubsurface(color uint32, x, y, width, height int) 
 
 // Paint replaces the client buffer with a solid XRGB image and checkpoints its commit.
 func (c *ToplevelClient) Paint(color uint32, width, height int) error {
+	return c.paint(color, width, height, C.WL_SHM_FORMAT_XRGB8888)
+}
+
+// PaintAlpha is Paint with an ARGB image, premultiplied, and no opaque region.
+func (c *ToplevelClient) PaintAlpha(color uint32, width, height int) error {
+	return c.paint(color, width, height, C.WL_SHM_FORMAT_ARGB8888)
+}
+
+func (c *ToplevelClient) paint(color uint32, width, height int, format C.uint32_t) error {
 	if width <= 0 || height <= 0 || width > 4096 || height > 4096 {
 		return fmt.Errorf("invalid test image dimensions")
 	}
-	if C.sysc_idle_paint(c.state, C.uint32_t(color), C.int(width), C.int(height)) < 0 {
+	if C.sysc_idle_paint(c.state, C.uint32_t(color), C.int(width), C.int(height), format) < 0 {
 		return fmt.Errorf("paint failed: %s", c.failure())
 	}
 	return nil

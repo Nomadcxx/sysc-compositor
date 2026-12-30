@@ -235,17 +235,21 @@ type toplevelView struct {
 	focusRingNode   unsafe.Pointer
 	// borderNode draws the border, or the focus ring's background when the
 	// border is off. It draws under the window content and the focus ring.
-	borderNode              unsafe.Pointer
-	decorations             viewDecorations
-	urgent                  bool
-	traits                  config.WindowTraits
-	maximized               bool
-	floating                bool
-	cornerRadii             config.CornerRadius
-	clipToGeometry          bool
-	presentationOpacity     float64
-	ignoreRuleOpacity       bool
-	bobY                    int // the baba-is-float offset below the view's place
+	borderNode          unsafe.Pointer
+	decorations         viewDecorations
+	urgent              bool
+	traits              config.WindowTraits
+	maximized           bool
+	floating            bool
+	cornerRadii         config.CornerRadius
+	clipToGeometry      bool
+	presentationOpacity float64
+	ignoreRuleOpacity   bool
+	bobY                int // the baba-is-float offset below the view's place
+	// fullscreenBackdrop is the black behind a fullscreen window, and
+	// fullscreenInset where the window sits on it.
+	fullscreenBackdrop      unsafe.Pointer
+	fullscreenInset         image.Point
 	openAnimationStarted    bool
 	openAnimationFinished   bool
 	presentationVisible     bool
@@ -2090,16 +2094,17 @@ func (v *toplevelView) treePosition() (int, int) {
 }
 
 // layoutPosition is where the layout puts the view: its tree position
-// without the baba-is-float offset.
+// without the baba-is-float offset and the inset that centres a window smaller
+// than the output it is fullscreen on.
 func (v *toplevelView) layoutPosition() (int, int) {
 	x, y := v.treePosition()
-	return x, y - v.bobY
+	return x - v.fullscreenInset.X, y - v.fullscreenInset.Y - v.bobY
 }
 
 // placeView moves a view's window-geometry origin to (x, y) in layout
 // coordinates.
 func (c *Compositor) placeView(view *toplevelView, x, y int) {
-	C.sysc_scene_tree_set_position(view.tree, C.int(x), C.int(y+view.bobY))
+	C.sysc_scene_tree_set_position(view.tree, C.int(x+view.fullscreenInset.X), C.int(y+view.fullscreenInset.Y+view.bobY))
 	c.syncViewDecorations(view)
 }
 

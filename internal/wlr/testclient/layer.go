@@ -109,7 +109,7 @@ struct sysc_layer_client {
 	struct wl_proxy *shell, *wm_base, *layer, *xdg_surface, *popup;
 	struct wl_surface *bar, *popup_surface;
 	struct wl_buffer *bar_buffer, *popup_buffer;
-	uint32_t layer_serial, layer_width, popup_serial;
+	uint32_t layer_serial, layer_width, layer_height, popup_serial;
 	bool layer_configured, popup_configured, on_popup;
 	int popup_enters, popup_axes, popup_buttons;
 };
@@ -147,6 +147,7 @@ static void sysc_layer_configure(void *data, struct wl_proxy *layer,
 	struct sysc_layer_client *c = data;
 	c->layer_serial = serial;
 	c->layer_width = width;
+	c->layer_height = height;
 	c->layer_configured = true;
 }
 static void sysc_layer_closed(void *data, struct wl_proxy *layer) {}
@@ -213,7 +214,8 @@ static const struct wl_seat_listener sysc_layer_seat_listener = {
 	.capabilities = sysc_layer_seat_capabilities, .name = sysc_layer_seat_name,
 };
 
-static struct wl_buffer *sysc_layer_buffer(struct wl_shm *shm, int width, int height, uint32_t color) {
+static struct wl_buffer *sysc_layer_buffer_format(struct wl_shm *shm, int width, int height,
+		uint32_t color, uint32_t format) {
 	int stride = width * 4, size = stride * height;
 	int fd = memfd_create("sysc-layer-test", MFD_CLOEXEC);
 	if (fd < 0) return NULL;
@@ -225,10 +227,13 @@ static struct wl_buffer *sysc_layer_buffer(struct wl_shm *shm, int width, int he
 	struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
 	close(fd);
 	if (pool == NULL) return NULL;
-	struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, width, height, stride,
-			WL_SHM_FORMAT_XRGB8888);
+	struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, width, height, stride, format);
 	wl_shm_pool_destroy(pool);
 	return buffer;
+}
+
+static struct wl_buffer *sysc_layer_buffer(struct wl_shm *shm, int width, int height, uint32_t color) {
+	return sysc_layer_buffer_format(shm, width, height, color, WL_SHM_FORMAT_XRGB8888);
 }
 
 static int64_t sysc_layer_now_ms(void) {
@@ -272,9 +277,7 @@ static void sysc_layer_client_free(struct sysc_layer_client *c) {
 	free(c);
 }
 
-// Maps a 30 px on-demand bar on the top layer, then a 120x80 xdg popup that
-// hangs from the bar's bottom-left corner. Returns 0, or the step that failed.
-static int sysc_layer_client_start(const char *display_name, struct sysc_layer_client **out) {
+static int sysc_layer_client_connect(const char *display_name, struct sysc_layer_client **out) {
 	struct sysc_layer_client *c = calloc(1, sizeof(*c));
 	if (c == NULL) return 1;
 	*out = c;
@@ -288,6 +291,49 @@ static int sysc_layer_client_start(const char *display_name, struct sysc_layer_c
 			c->wm_base == NULL) {
 		return 4;
 	}
+	return 0;
+}
+
+// Maps a surface as large as the output on the overlay layer, in one colour
+// with alpha. Returns 0, or the step that failed.
+static int sysc_layer_overlay_map(struct sysc_layer_client *c, uint32_t color) {
+	if (c->bar == NULL) {
+		c->bar = wl_compositor_create_surface(c->compositor);
+		c->layer = wl_proxy_marshal_flags(c->shell, 0, &sysc_layer_surface_interface, 4, 0,
+				NULL, c->bar, NULL, 3, "sysc-test-overlay"); // layer overlay
+		if (c->bar == NULL || c->layer == NULL) return 5;
+		wl_proxy_add_listener(c->layer, (void (**)(void))&sysc_layer_surface_listener, c);
+	}
+	wl_proxy_marshal_flags(c->layer, 0, NULL, 4, 0, 0, 0);            // set_size
+	wl_proxy_marshal_flags(c->layer, 1, NULL, 4, 0, 1 | 2 | 4 | 8);   // anchor every edge
+	wl_proxy_marshal_flags(c->layer, 2, NULL, 4, 0, -1);              // set_exclusive_zone
+	c->layer_configured = false;
+	wl_surface_commit(c->bar);
+	if (sysc_layer_wait(c, &c->layer_configured, sysc_layer_now_ms() + 3000) < 0) return 6;
+	struct wl_buffer *buffer = sysc_layer_buffer_format(c->shm, (int)c->layer_width,
+			(int)c->layer_height, color, WL_SHM_FORMAT_ARGB8888);
+	if (buffer == NULL) return 7;
+	wl_proxy_marshal_flags(c->layer, 6, NULL, 4, 0, c->layer_serial);  // ack_configure
+	wl_surface_attach(c->bar, buffer, 0, 0);
+	wl_surface_damage(c->bar, 0, 0, (int)c->layer_width, (int)c->layer_height);
+	wl_surface_commit(c->bar);
+	int result = wl_display_roundtrip(c->display) < 0 ? 8 : 0;
+	wl_buffer_destroy(buffer);
+	return result;
+}
+
+static int sysc_layer_overlay_unmap(struct sysc_layer_client *c) {
+	wl_surface_attach(c->bar, NULL, 0, 0);
+	wl_surface_commit(c->bar);
+	return wl_display_roundtrip(c->display);
+}
+
+// Maps a 30 px on-demand bar on the top layer, then a 120x80 xdg popup that
+// hangs from the bar's bottom-left corner. Returns 0, or the step that failed.
+static int sysc_layer_client_start(const char *display_name, struct sysc_layer_client **out) {
+	int step = sysc_layer_client_connect(display_name, out);
+	if (step != 0) return step;
+	struct sysc_layer_client *c = *out;
 	wl_proxy_add_listener(c->wm_base, (void (**)(void))&sysc_layer_wm_base_listener, c);
 	wl_seat_add_listener(c->seat, &sysc_layer_seat_listener, c);
 	if (wl_display_roundtrip(c->display) < 0 || c->pointer == NULL) return 5;
@@ -435,6 +481,51 @@ func (c *LayerPopupClient) PopupInput() PopupInput {
 }
 
 func (c *LayerPopupClient) Close() {
+	if c != nil && c.state != nil {
+		C.sysc_layer_client_free(c.state)
+		c.state = nil
+	}
+}
+
+// OverlayClient maps one surface as large as the output on the overlay layer,
+// as a notification host does.
+type OverlayClient struct {
+	state *C.struct_sysc_layer_client
+}
+
+// StartOverlayClient maps the overlay in one colour, 0xAARRGGBB premultiplied.
+func StartOverlayClient(display string, color uint32) (*OverlayClient, error) {
+	name := C.CString(display)
+	defer C.free(unsafe.Pointer(name))
+	c := &OverlayClient{}
+	if code := int(C.sysc_layer_client_connect(name, &c.state)); code != 0 {
+		c.Close()
+		return nil, fmt.Errorf("Wayland overlay client failed at step %d", code)
+	}
+	if err := c.Map(color); err != nil {
+		c.Close()
+		return nil, err
+	}
+	return c, nil
+}
+
+// Map maps the overlay again after Unmap.
+func (c *OverlayClient) Map(color uint32) error {
+	if code := int(C.sysc_layer_overlay_map(c.state, C.uint32_t(color))); code != 0 {
+		return fmt.Errorf("Wayland overlay client failed at step %d", code)
+	}
+	return nil
+}
+
+// Unmap takes the overlay off the screen and keeps its layer surface.
+func (c *OverlayClient) Unmap() error {
+	if C.sysc_layer_overlay_unmap(c.state) < 0 {
+		return errors.New("overlay client roundtrip failed")
+	}
+	return nil
+}
+
+func (c *OverlayClient) Close() {
 	if c != nil && c.state != nil {
 		C.sysc_layer_client_free(c.state)
 		c.state = nil
