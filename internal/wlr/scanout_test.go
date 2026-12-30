@@ -76,6 +76,9 @@ func fullscreenOnHeadless(t *testing.T, steps func(c *Compositor, client *testcl
 			c.FocusMonitor(name) // a layer surface opens where the pointer is
 			area, _ = c.outputLayoutBounds(name)
 		})
+		if err := clients[0].AcknowledgeConfigure(); err != nil {
+			t.Error(err)
+		}
 		if t.Failed() {
 			return
 		}
@@ -171,6 +174,14 @@ func TestFullscreenWindowHidesWhatIsBehindIt(t *testing.T) {
 			if surface, _, _ := c.surfaceAt(float64(area.X+10), float64(area.Y+10)); surface != nil {
 				t.Error("the pointer reaches a surface through the black")
 			}
+			// Sliding away, the black still shows after the window has left.
+			for shift, off := range map[int]bool{area.Width - 10: false, area.Width: true} {
+				c.setViewScenePosition(view, area.X-shift, area.Y)
+				if got := c.viewOffOutput(view); got != off {
+					t.Errorf("moved left by %d: off the output = %v, want %v", shift, got, off)
+				}
+			}
+			c.setViewScenePosition(view, area.X, area.Y)
 			c.SetFullscreen(view.id, false)
 		})
 		if err := client.Paint(1, 200, 150); err != nil {

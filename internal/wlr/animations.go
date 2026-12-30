@@ -1,6 +1,7 @@
 package wlr
 
 import (
+	"image"
 	"math"
 	"time"
 	"unsafe"
@@ -310,6 +311,11 @@ func (c *Compositor) viewOffOutput(view *toplevelView) bool {
 	x, y := view.treePosition()
 	geometry := view.geometry()
 	width, height := geometry.w, geometry.h
+	// Black fills the output around a smaller fullscreen window.
+	if inset := view.fullscreenInset; inset != (image.Point{}) {
+		x, y = x-inset.X, y-inset.Y
+		width, height = max(width, view.tile.X), max(height, view.tile.Y)
+	}
 	// A client that has not shrunk to its tile yet is centred on it.
 	if view.tile.X > 0 && view.tile.X < width {
 		x, width = x+(width-view.tile.X)/2, view.tile.X
