@@ -16,3 +16,5 @@ TestHDRActionIsAnsweredAfterTheSwitch
 TestColorManagerIsHiddenWithoutHDR
 TestWindowTurnsAutoHDROn
 TestPicturesOfHDRAreSDR
+# Stock SceneFX 0.5 lacks wlr_scene_blur_set_effects for per-window blur.
+TestWindowRuleSaturationChangesItsBlurOnly

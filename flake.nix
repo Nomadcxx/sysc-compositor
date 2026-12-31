@@ -17,7 +17,7 @@
         default = self.packages.${pkgs.stdenv.hostPlatform.system}.sysc-compositor;
         sysc-compositor = pkgs.buildGo126Module (finalAttrs: {
           pname = "sysc-compositor";
-          version = "0.1.0";
+          version = "0.2.0";
           src = self;
           vendorHash = "sha256-zPgZFc/jA6Xoj8c1uUKVjwAZD87IL+HquCEtsmgkU6M=";
 
