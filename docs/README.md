@@ -6,7 +6,7 @@ A document that is not in this map is one the project will lose.
 Product contract: `plans/2026-10-02-sysc-compositor-design.md`. Workstreams and order:
 `plans/2026-10-02-orchestration.md`.
 
-Current continuation: [2026-11-19 handover](plans/2026-11-19-handover.md) (read the [2026-11-18 handover](plans/2026-11-18-handover.md) first); the ghosting bug has its own
+Current continuation: [2027-01-01 handover](plans/2027-01-01-handover.md). Before it: [2026-11-19 handover](plans/2026-11-19-handover.md) (read the [2026-11-18 handover](plans/2026-11-18-handover.md) first); the ghosting bug has its own
 [commission](plans/2026-11-14-ghosting-commission.md). The working rules are in the
 [2026-11-05 implementation plan](plans/2026-11-05-handover.md).
 Owner order: finish compositor development and acceptance before resuming benchmarking.
@@ -26,6 +26,7 @@ executed until the owner schedules the milestone they belong to.
 | Document | Kind | What it is |
 |---|---|---|
 | [plans/2026-12-26-hdr-gaming.md](plans/2026-12-26-hdr-gaming.md) | plan | `sysc-2491`, `sysc-2056`: HDR10 output through our SceneFX fork with VRR kept, an `hdr` output setting, automatic switching for fullscreen HDR games, direct-scanout reporting, and the acceptance checks. |
+| [plans/2027-01-01-handover.md](plans/2027-01-01-handover.md) | handover | Release v0.2.0 (SceneFX fork first, version files, AUR), then investigate remote sessions (GitHub #4); open bugs and working rules. |
 | [plans/2026-11-28-remaining-work-handover.md](plans/2026-11-28-remaining-work-handover.md) | handover | Remaining work after the archPC parity sessions: state of main, archPC and the laptop, the uncommitted floating-decoration fix, the sysc and Niri benchmarks, and the work left in order (overview animation, resize delay, CI renderer crash, owner decisions, release). |
 | [plans/2026-11-25-archpc-session-handover.md](plans/2026-11-25-archpc-session-handover.md) | handover | archPC continuation: the armed main kit with SceneFX #208, native benchmarks and profile, and the next steps in order (input-delay metric, native Niri run, profile fixes, then a version bump and AUR packages). |
 | [plans/2026-11-25-archpc-nvidia-parity-handover.md](plans/2026-11-25-archpc-nvidia-parity-handover.md) | handover | NVIDIA parity goal, state after the SceneFX and corner fixes, the nested parity suite, the remaining work queue, and the SceneFX Vulkan (#192, #204) investigation. |
