@@ -1,6 +1,6 @@
 # Template file for 'sysc-compositor'
 pkgname=sysc-compositor
-version=0.1.0
+version=0.2.0
 revision=1
 hostmakedepends="go pkg-config wayland-devel wayland-protocols"
 makedepends="wlroots0.20-devel scenefx-devel pipewire-devel libxkbcommon-devel

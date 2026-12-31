@@ -1,7 +1,24 @@
 # sysc-compositor
 
-A Wayland compositor written in Go for the sysc desktop, using wlroots 0.20 and SceneFX.
-It supports the niri-ipc 26.4.0 wire format so existing shell clients can connect.
+A scrollable-tiling Wayland compositor built in Go for the sysc desktop. It uses wlroots 0.20
+and SceneFX and supports the niri-ipc 26.4.0 wire format.
+
+**Upgrading to 0.2.0?** Unknown configuration keys now prevent your config from loading.
+Run `sysc-compositor validate` with the new binary and fix reported keys before signing out.
+
+## Features
+
+- Scroll through columns or choose the master or dwindle layout. Keep windows on screen
+  across workspaces, send them to scratchpads or let a program replace its terminal.
+- Use touchpad and mouse gestures, key modes, per-window keyboard layouts and app shortcuts.
+- Run games with variable refresh rates, direct scanout and optional fullscreen tearing.
+  On supported displays, `hdr "auto"` switches to HDR for fullscreen HDR content by default.
+- Share a window or display through PipeWire, or create a virtual monitor for streaming.
+
+HDR, per-corner shadows, per-window blur noise and saturation, and clipping columns at the
+monitor edge need [SceneFX 0.5-sysc2](https://github.com/Nomadcxx/scenefx/releases/tag/0.5-sysc2)
+or later. The fork also fixes blurry buffers at fractional scales. Stock SceneFX 0.5
+supports the rest of the compositor.
 
 ## Install
 
@@ -9,18 +26,22 @@ Every route installs the `sysc-compositor` binary, the `sysc-compositor-session`
 the `sysc-compositor` login-manager session and its systemd user units. Pick the
 sysc-compositor session at your login manager.
 
-**From source.** With the dependencies under [Build](#build):
+**Arch Linux.** Install [sysc-compositor](https://aur.archlinux.org/packages/sysc-compositor)
+or [sysc-compositor-git](https://aur.archlinux.org/packages/sysc-compositor-git) from the AUR.
+Allow pacman to replace `scenefx` with `scenefx-sysc` (0.5.sysc2 or newer) during the upgrade.
+
+**From source.** Install the dependencies under [Build](#build), then run
 
 ```
 make build
 sudo make install PREFIX=/usr    # PREFIX defaults to /usr/local; DESTDIR is honoured
 ```
 
-**Debian forky.** Each release carries a `.deb`, built and smoke-checked in `debian:forky`,
-beside a vendor tarball and `SHA256SUMS`:
+**Debian forky.** Download the amd64 package from
+[Releases](https://github.com/Nomadcxx/sysc-compositor/releases). It uses stock SceneFX.
 
 ```
-sudo apt install ./sysc-compositor_<version>_amd64.deb
+sudo apt install ./sysc-compositor_0.2.0_amd64.deb
 ```
 
 **Nix and NixOS.** `nix build github:Nomadcxx/sysc-compositor` builds the package. On NixOS,
@@ -34,10 +55,7 @@ programs.sysc-compositor.enable = true;
 **Other distributions.** Recipes in this tree build against the release tarball:
 [`packaging/rpm`](packaging/rpm) (Fedora 44 and openSUSE Tumbleweed),
 [`packaging/obs/scenefx`](packaging/obs/scenefx) (SceneFX 0.5 for Tumbleweed),
-[`packaging/void`](packaging/void) and [`packaging/gentoo`](packaging/gentoo). The Arch
-recipes, `sysc-compositor` and `sysc-compositor-git`, live in
-[Nomadcxx/sysc](https://github.com/Nomadcxx/sysc) under `aur/`. Distribution repositories
-are listed here as each one is published.
+[`packaging/void`](packaging/void) and [`packaging/gentoo`](packaging/gentoo).
 
 **Smoother under load (optional).** The compositor asks for real-time scheduling, so that a
 busy CPU does not make it miss frames. Most systems refuse that by default, and it then runs
@@ -75,8 +93,12 @@ The `NIRI_SOCKET` variable and IPC remain compatible. Existing `niri msg` script
 while Niri is installed; use `sysc-compositor msg` to remove that command dependency.
 This package installs no `niri` command. Binds that still run it produce a migration warning.
 
-Sessions publish `XDG_CURRENT_DESKTOP=sysc`. The shipped `sysc-portals.conf` selects the
-GNOME backend for ScreenCast and Screenshot and GTK for other desktop portals.
+Sessions publish `XDG_CURRENT_DESKTOP=sysc`. Install `xdg-desktop-portal-gnome` for screen
+sharing, screenshots and global shortcuts, and `xdg-desktop-portal-gtk` for file pickers.
+To approve app shortcuts, use sysc-shell (0.5.0+) or GNOME Settings.
+If you keep a personal `~/.config/xdg-desktop-portal/sysc-portals.conf`, add
+`org.freedesktop.impl.portal.GlobalShortcuts=gnome` under `[preferred]` or remove the
+override to use the packaged file.
 The [parity matrix](docs/plans/niri-parity-matrix.md) lists features still to implement.
 
 ## Build

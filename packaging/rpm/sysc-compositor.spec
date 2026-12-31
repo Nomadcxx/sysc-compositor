@@ -1,7 +1,7 @@
 # Fedora 44 (COPR) and openSUSE Tumbleweed (OBS). Offline: Go modules come
 # from the release's vendor tarball.
 Name:           sysc-compositor
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        A scrollable-tiling Wayland compositor built in Go
 License:        GPL-3.0-or-later
@@ -71,5 +71,9 @@ rm -r %{buildroot}%{_datadir}/licenses %{buildroot}%{_datadir}/doc
 %{_datadir}/sysc-compositor/
 
 %changelog
+* Fri Jan 01 2027 Nomadcxx <noovie@gmail.com> - 0.2.0-1
+- Add master and dwindle layouts, global shortcuts and virtual monitors.
+- Reject unknown configuration keys.
+
 * Mon Nov 16 2026 Nomadcxx <noovie@gmail.com> - 0.1.0-1
 - First release.
