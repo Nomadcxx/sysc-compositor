@@ -625,10 +625,11 @@ func NewWith(opts Options) (*Compositor, error) {
 	c.keyboardConfig = opts.Keyboard
 	c.atStartup = true
 
-	c.display = C.wl_display_create()
-	if c.display == nil {
-		return nil, errors.New("wl_display_create failed")
+	display, err := newDisplay()
+	if err != nil {
+		return nil, err
 	}
+	c.display = display
 
 	name := C.wl_display_add_socket_auto(c.display)
 	if name == nil {
@@ -672,7 +673,6 @@ func NewWith(opts Options) (*Compositor, error) {
 	if err := c.createConfiguredBackend(); err != nil {
 		return nil, err
 	}
-	var err error
 	c.modKey, err = bind.ResolveModKey(opts.ModKey, opts.ModKeyNested, c.nested())
 	if err != nil {
 		return nil, err
